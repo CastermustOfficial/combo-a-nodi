@@ -58,7 +58,7 @@ Per gli screenshot la correlazione normalizzata basta: le carte sono dritte e tu
 | Solo illustrazioni stampate | 168 su 168 | 153 | 15 |
 | Con le 8 illustrazioni di Master Duel | 168 su 168 | 166 | 2 |
 
-Nessuna delle carte sicure era sbagliata: la somiglianza più bassa tra quelle giuste è 0,89, la più alta tra le seconde classificate è 0,72. Le 8 illustrazioni aggiunte vengono da uno di questi screenshot, quindi per le sue 10 carte la seconda riga non è una prova indipendente; lo è per le altre 3, che stanno in uno screenshot diverso. Gli screenshot non sono nella repo perché contengono illustrazioni protette.
+Nessuna delle carte sicure era sbagliata: la somiglianza più bassa tra quelle giuste è 0,89, la più alta tra le seconde classificate è 0,72. Le 8 illustrazioni aggiunte vengono da uno di questi screenshot, quindi per le sue 10 carte la seconda riga non è una prova indipendente; lo è per le altre 3, che stanno in uno screenshot diverso. Questi screenshot non sono nella repo perché mostrano mazzi personali.
 
 ## Licenza AGPL-3.0
 

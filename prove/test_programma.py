@@ -1,5 +1,5 @@
 """Importazione dei mazzi, nomi dei file e servizio locale."""
-import http.client, json, os, sys, tempfile, threading, time, unittest
+import http.client, json, os, re, sys, tempfile, threading, time, unittest
 from http.server import ThreadingHTTPServer
 from unittest import mock
 from comune import ESEMPIO, RADICE, c
@@ -56,6 +56,13 @@ class Servizio(unittest.TestCase):
         web = {os.path.relpath(os.path.join(d, f), RADICE).replace(os.sep, "/") for d, _, l in os.walk(os.path.join(RADICE, "web")) for f in l}
         serviti = {os.path.relpath(p, RADICE).replace(os.sep, "/") for p, _ in app.STATIC.values()}
         self.assertEqual(web - serviti, {"web/font/OFL.txt"}); self.assertEqual(web - set(impacchetta.FILE), set()); self.assertEqual(serviti - set(impacchetta.FILE), set())
+
+    def test_collegamenti_del_readme(self):
+        """Ogni file citato nel README esiste, ed è anche nel pacchetto: lì il README si legge senza la repo."""
+        with open(os.path.join(RADICE, "README.md"), encoding="utf-8") as f: citati = {v for v in re.findall(r"\]\(([^)#]+)\)", f.read()) if "://" not in v}
+        self.assertIn("immagini/linea.webp", citati)
+        for v in citati:
+            with self.subTest(v): self.assertTrue(os.path.isfile(os.path.join(RADICE, v))); self.assertIn(v, impacchetta.FILE)
 
     def test_salva_e_rilegge(self):
         with mock.patch.object(app, "DECKS", os.path.join(self.tmp.name, "mazzi")):

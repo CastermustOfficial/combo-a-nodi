@@ -2,6 +2,8 @@
 
 Dai al programma un mazzo di Yu-Gi-Oh! e una mano: lui prova le giocate del primo turno con il motore di EDOPro e disegna la linea migliore come un fiume di carte.
 
+![La linea consigliata: sette giocate unite da un nastro blu che si allarga, la quinta evocazione segnata e un ramo rosso che mostra cosa resta dopo Nibiru](immagini/linea.webp)
+
 - **Nastro blu**: è la linea. In ogni punto è largo quanto vale il campo in quel momento.
 - **Nastro rosso**: l'avversario ti ferma in quel punto, e questa è la miglior giocata che ti resta.
 - **Quinta evocazione**: la carta da cui l'avversario può usare Nibiru è segnata.
@@ -34,6 +36,8 @@ Le carte di cui il riconoscimento non è sicuro appaiono in rosso: cliccale e sc
 **Muoversi nel grafo.** Trascina lo sfondo per spostarti, usa la rotella per lo zoom, trascina una carta per spostarla.
 
 **Simulare molte mani.** In "Statistiche" scegli quante mani e premi "Simula". Il programma pesca le mani, gioca il primo turno di ognuna e prova a fermarla nel punto peggiore. Clicca una barra per vedere la linea di quella mano.
+
+![La statistica su 100 mani del mazzo di esempio: 74 fanno campo e 6 reggono anche la peggiore interruzione, con una barra per ogni mano](immagini/statistiche.webp)
 
 **Confrontare due versioni.** In "Confronta con" scegli un altro mazzo salvato, oppure lo stesso mazzo con qualche scambio. Le due versioni pescano le stesse mani, tranne le carte cambiate. Il programma dice quanto cambia il campo e con quale margine d'errore; se la differenza è troppo piccola per vederla, lo dice.
 
@@ -82,7 +86,7 @@ Il codice è distribuito con licenza [AGPL-3.0](LICENSE), la stessa del motore c
 - Motore: [ygopro-core](https://github.com/edo9300/ygopro-core) di edo9300, AGPL-3.0.
 - Script delle carte: [CardScripts](https://github.com/ProjectIgnis/CardScripts) di Project Ignis, AGPL-3.0.
 - Archivio delle carte: [BabelCDB](https://github.com/ProjectIgnis/BabelCDB) di Project Ignis.
-- Nomi italiani e immagini: [YGOPRODeck](https://ygoprodeck.com/). Le immagini non sono incluse nella repo.
+- Nomi italiani e immagini: [YGOPRODeck](https://ygoprodeck.com/). Il programma scarica le immagini quando servono; nella repo le carte appaiono solo nei due screenshot di questa pagina.
 - Carattere: [Commissioner](https://github.com/kosbarts/Commissioner) di Kostas Bartsokas, licenza SIL Open Font 1.1, in `web/font/`.
 
 Yu-Gi-Oh! e i testi delle carte appartengono ai rispettivi proprietari. Questo è un progetto di appassionati, senza legami con Konami.
