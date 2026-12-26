@@ -1,7 +1,7 @@
-"""Cerca le linee del turno 1 con il motore vero. Ogni stato viene rigiocato da zero
-seguendo la lista di scelte ("prefisso"), quindi il lavoro si divide bene su più core."""
-from collections import Counter
-import multiprocessing, re, hashlib, os, time, pickle, tempfile
+"""Cerca le linee del turno 1 con il motore vero e simula molte mani. A ogni stato si arriva rigiocando
+la lista di scelte ("prefisso"), quindi il lavoro si divide bene su più core."""
+from collections import Counter, OrderedDict
+import hashlib, multiprocessing, os, pickle, random, re, tempfile, time
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from engine import (ASH, DROLL, GRAVE, HAND, IMPERM, MAXX, MZONE, NIBIRU, OGRE, REMOVED, SZONE, T_CONT, T_FIELD, T_MONSTER, T_QUICK,
@@ -55,10 +55,11 @@ def value(d):
     if d.win: v += 1000
     return v, s
 
-EXPO = {ASH: .5, DROLL: .4, IMPERM: .3, OGRE: .25, MAXX: .05, NIBIRU: .2}
+# Pesi piccoli apposta: servono solo a scegliere tra linee pari. Se fossero grandi, il programma rinuncerebbe a cercare carte per non esporsi.
+EXPO = {ASH: .05, DROLL: .04, IMPERM: .03, OGRE: .025, MAXX: .005, NIBIRU: .02}
 def exposure(d):
     """A parità di risultato vince l'ordine che lascia meno occasioni all'avversario."""
-    return sum(EXPO.get(c, 0) for x in d.steps for c in x["risks"]) + .02 * len(d.steps)
+    return sum(EXPO.get(c, 0) for x in d.steps for c in x["risks"]) + .002 * len(d.steps)
 
 def closing(opts):
     """Fine turno: prima posiziona Trappole e Magie Rapide, dalla più utile, poi passa."""
@@ -77,20 +78,30 @@ def options(d, kind, opts):
         if o[0] not in seen: seen.add(o[0]); out.append(o)
     return out
 
-def play(prefix, interrupt=None):
-    d = Duel(G["hand"], G["deck"], G["extra"], G["seed"], interrupt)
+def resume(d, path, log=None):
+    """Porta avanti un duello seguendo le scelte in path. Si ferma alla prima decisione senza risposta (None a turno finito).
+    In log, se c'è, annota quanto vale il campo a ogni decisione di Main Phase."""
+    i = 0
     while True:
         r = d.advance()
-        if r is None: return d, None
+        if r is None: return None
+        if log is not None and r[0] == "idle" and not d.ending: log.append((len(d.steps), value(d)[0]))
         opts = options(d, *r)
         if len(opts) == 1: ch = opts[0]
-        elif d.k == len(prefix): return d, (r[0], opts)
+        elif i == len(path): return r[0], opts, r[1]
         else:
-            i = prefix[d.k]
-            if i >= len(opts): d.close(); raise RuntimeError("linea non ripetibile")
-            ch = opts[i]; d.k += 1
-        if ch[0][0] == "end": d.ending = True; ch = closing(r[1])
-        d.respond(ch[1])
+            if path[i] >= len(opts): raise RuntimeError("linea non ripetibile")
+            ch = opts[path[i]]; i += 1; d.k += 1
+        answer(d, ch, r[1])
+
+def answer(d, ch, raw):
+    if ch[0][0] == "end": d.ending = True; ch = closing(raw)
+    d.respond(ch[1])
+
+def play(prefix, interrupt=None):
+    d = Duel(G["hand"], G["deck"], G["extra"], G["seed"], interrupt)
+    try: return d, resume(d, prefix)
+    except RuntimeError: d.close(); raise
 
 def sig(d, pend, s):
     acts = sorted((x["code"], x["desc"], x["type"]) for x in d.steps)
@@ -103,20 +114,28 @@ def pack(d, prefix):
             "field": s[MZONE], "st": s[SZONE], "hand": [c for c, _ in s[HAND]], "gy": [c for c, _ in s[GRAVE]], "ban": [c for c, _ in s[REMOVED]]}
 
 def expand(task):
-    """Da una scelta fino alla prossima decisione di Main Phase (o a fine turno)."""
+    """Da una scelta fino alla prossima decisione di Main Phase (o a fine turno).
+    Il duello resta aperto finché la strada è una sola: si riparte da capo soltanto per le alternative."""
     path, prefix, cap, interrupt = task
     setup(path)
     leaves, ends, stack, seen, n = [], [], [prefix], set(), 0
     while stack and len(leaves) < cap and n < cap * 8:
-        p = stack.pop(); n += 1
-        try: d, pend = play(p, interrupt)
-        except RuntimeError: continue
-        if pend is None: ends.append(pack(d, p)); d.close(); continue
-        v, s = value(d); v -= exposure(d); g = sig(d, pend, s); d.close()
-        if g in seen: continue
-        seen.add(g)
-        if pend[0] == "idle" : leaves.append((p, len(pend[1]), v, g, d.used))
-        else: stack.extend(p + [j] for j in reversed(range(len(pend[1]))))
+        p = stack.pop(); d = None
+        try:
+            d, pend = play(p, interrupt)
+            while True:
+                n += 1
+                if pend is None: ends.append(pack(d, p)); break
+                v, s = value(d); v -= exposure(d); g = sig(d, pend, s)
+                if g in seen: break
+                seen.add(g)
+                if pend[0] == "idle": leaves.append((p, len(pend[1]), v, g)); break
+                stack.extend(p + [j] for j in reversed(range(1, len(pend[1]))))
+                if n >= cap * 8: break
+                p = p + [0]; d.k += 1; answer(d, pend[1][0], pend[2]); pend = resume(d, [])
+        except RuntimeError: pass
+        finally:
+            if d: d.close()
     return leaves, ends, n
 
 def beam(pool, root=(), interrupt=None, width=20, cap=12, budget=6000, depth=30, tick=None):
@@ -125,7 +144,7 @@ def beam(pool, root=(), interrupt=None, width=20, cap=12, budget=6000, depth=30,
     except RuntimeError: return [], 0
     if pend is None: r = pack(d, root); d.close(); return [r], 1
     n0 = len(pend[1]); d.close()
-    front = [(root, n0, 0, b"", False)]
+    front = [(root, n0)]
     for step in range(depth):
         tasks = [(G["_path"], p + [i], cap, interrupt) for p, n, *_ in front for i in range(n)]
         if not tasks or nodes > budget: break
@@ -142,6 +161,22 @@ def beam(pool, root=(), interrupt=None, width=20, cap=12, budget=6000, depth=30,
         if tick: tick(step + 1, nodes, max((e["v"] for e in ends.values()), default=0))
     return sorted(ends.values(), key=lambda e: -e["x"]), nodes
 
+def trace(prefix, interrupt=None):
+    """Rigioca una linea e scrive su ogni mossa il valore del campo subito dopo."""
+    d = Duel(G["hand"], G["deck"], G["extra"], G["seed"], interrupt); log = []
+    try:
+        if resume(d, prefix, log) is not None: raise RuntimeError("linea incompleta")
+        r = pack(d, list(prefix))
+    finally: d.close()
+    for s in r["steps"]: s["v"] = round(next((v for n, v in log if n > s["n"]), r["v"]), 2)
+    r["start"] = round(log[0][1], 2) if log else r["v"]
+    return r
+
+class Here:
+    """Fa il lavoro nel processo corrente, con la stessa interfaccia del gruppo di processi."""
+    @staticmethod
+    def map(f, tasks, chunksize=1): return map(f, tasks)
+
 _pool = None
 def pool_():
     """Un solo gruppo di processi per tutta la vita del programma."""
@@ -157,40 +192,152 @@ def same_plan(e, t):
     a = Counter((s["code"], s["desc"]) for s in e["steps"]); b = Counter((s["code"], s["desc"]) for s in t["steps"])
     return not (a - b)
 
-RISK_CARDS = (ASH, DROLL, IMPERM, OGRE)
+RISK_CARDS = (ASH, DROLL, IMPERM, OGRE, NIBIRU)
+def risks(e):
+    """Le interruzioni da provare su una linea: (mossa, carta, scelte fatte fin lì).
+    Nibiru si può usare in ogni momento dopo la quinta evocazione: si provano la prima occasione e l'ultima."""
+    out = [(s["n"], c, s["risks"][c]) for s in e["steps"] for c in RISK_CARDS if c in s["risks"]]
+    nib = [x for x in out if x[1] == NIBIRU]
+    return [x for x in out if x[1] != NIBIRU or x in (nib[0], nib[-1])]
+
+def root_state(task):
+    """Lo stato subito dopo un'interruzione: se due ordini diversi portano qui, il seguito si calcola una volta sola."""
+    path, prefix, n, card = task
+    setup(path)
+    try: d, pend = play(prefix, (n, card))
+    except RuntimeError: return None
+    try:
+        if not d.used: return None
+        return sig(d, pend, value(d)[1]) if pend else hashlib.blake2b(repr(prefix).encode() + bytes([n]), digest_size=12).digest()
+    finally: d.close()
+
+def after(task):
+    """La miglior seconda strada dopo un'interruzione, tutta in un processo."""
+    path, prefix, n, card, width, budget = task
+    setup(path)
+    ends, m = beam(Here, prefix, (n, card), width=width, cap=8, budget=budget)
+    best = next((e for e in ends if e["used"]), None)
+    return (trace(best["prefix"], (n, card)) if best else None), m
+
+def follow(task):
+    """Applica a questa linea il seguito già trovato per uno stato uguale; None se non torna."""
+    path, prefix, n, card, suffix, expected = task
+    setup(path)
+    try: r = trace(prefix + suffix, (n, card))
+    except RuntimeError: return None
+    return r if r["used"] and abs(r["v"] - expected) < 1e-6 else None
+
+def branches(pool, lines, width, budget, tick=lambda i, n, m: None):
+    """Riempie e["branches"] di ogni linea. Restituisce (sequenze provate, rami, rami davvero cercati)."""
+    path, todo = G["_path"], []
+    for e in lines:
+        e["branches"] = []
+        for n, c, k in risks(e): todo.append((e, n, c, e["prefix"][:k]))
+    roots = list(pool.map(root_state, [(path, p, n, c) for _, n, c, p in todo])); nodes = len(todo); found = {}; first = {}
+    for i, g in enumerate(roots):
+        if g is not None: first.setdefault(g, i)
+    order = list(first.items())
+    results = pool.map(after, [(path, todo[i][3], todo[i][1], todo[i][2], width, budget) for _, i in order])
+    for j, ((g, i), (alt, m)) in enumerate(zip(order, results)):
+        nodes += m; found[g] = (alt, len(todo[i][3])); tick(j + 1, len(order), nodes)
+    same = [i for i, g in enumerate(roots) if g is not None and first[g] != i and found[g][0]]
+    copies = dict(zip(same, pool.map(follow, [(path, todo[i][3], todo[i][1], todo[i][2], found[roots[i]][0]["prefix"][found[roots[i]][1]:], found[roots[i]][0]["v"]) for i in same])))
+    for i, (e, n, c, p) in enumerate(todo):
+        g = roots[i]
+        if g is None: continue
+        alt = found[g][0] if first[g] == i else copies.get(i)
+        if alt is None and first[g] != i: alt, m = next(iter(pool.map(after, [(path, p, n, c, width, budget)]))); nodes += m
+        if alt: e["branches"].append({"at": n, "card": c, "v": alt["v"], "alt": alt})
+    for e in lines:
+        e["worst"] = min((b["v"] for b in e["branches"]), default=e["v"])
+        e["robust"] = round(.55 * e["v"] + .45 * min(e["worst"], e["v"]), 2)
+    return nodes, len(todo), len(order)
+
+class config_file:
+    """Scrive la configurazione su disco, così ogni processo la carica una volta sola."""
+    def __init__(self, cfg): self.cfg = cfg
+    def __enter__(self):
+        fd, self.path = tempfile.mkstemp(suffix=".combo")
+        with os.fdopen(fd, "wb") as f: pickle.dump(self.cfg, f)
+        setup(self.path); return self.path
+    def __exit__(self, *a): os.remove(self.path)
+
+def guarded(f):
+    def run(*a, **k):
+        global _pool
+        try: return f(*a, **k)
+        except BrokenProcessPool:
+            _pool = None
+            raise RuntimeError("il motore si è fermato su una carta. Riprova o cambia una carta.")
+    return run
+
+@guarded
 def solve(cfg, progress=lambda **k: None):
     """1) linee migliori  2) per ogni mossa negabile, la miglior seconda strada  3) ordine per tenuta."""
-    t0 = time.time(); fd, path = tempfile.mkstemp(suffix=".combo")
-    with os.fdopen(fd, "wb") as f: pickle.dump(cfg, f)
-    try:
-        setup(path); return _solve(cfg, progress, pool_(), t0)
-    except BrokenProcessPool:
-        global _pool; _pool = None
-        raise RuntimeError("il motore si è fermato su una carta di questa mano. Riprova o cambia una carta.")
-    finally:
-        os.remove(path)
-
-def _solve(cfg, progress, pool, t0):
-    ends, nodes = beam(pool, width=cfg["width"], budget=cfg["budget"],
-                       tick=lambda s, n, b: progress(stage="linee", step=s, nodes=n, best=b))
-    top = []
-    for e in ends:
-        if any(same_plan(e, t) for t in top): continue
-        top.append(e)
-        if len(top) == cfg["lines"]: break
-    cache = {}
-    for li, e in enumerate(top):
-        e["branches"] = []
-        todo = [(s["n"], c, s["risks"][c]) for s in e["steps"] for c in RISK_CARDS if c in s["risks"]]
-        for j, (n, c, k) in enumerate(todo):
-            progress(stage="rischi", line=li + 1, lines=len(top), step=j + 1, steps=len(todo), nodes=nodes, best=top[0]["v"])
-            key = (tuple(e["prefix"][:k]), n, c)
-            if key not in cache:
-                alt, m = beam(pool, e["prefix"][:k], (n, c), width=max(6, cfg["width"] // 3), cap=8, budget=cfg["budget"] // 6)
-                nodes += m; cache[key] = next((a for a in alt if a["used"]), None)
-            a = cache[key]
-            if a: e["branches"].append({"at": n, "card": c, "v": a["v"], "alt": a})
-        worst = min((b["v"] for b in e["branches"]), default=e["v"])
-        e["worst"] = worst; e["robust"] = round(.55 * e["v"] + .45 * min(worst, e["v"]), 2)
+    t0 = time.time()
+    with config_file(cfg):
+        pool = pool_()
+        ends, nodes = beam(pool, width=cfg["width"], budget=cfg["budget"], tick=lambda s, n, b: progress(stage="linee", step=s, nodes=n, best=b))
+        top = []
+        for e in ends:
+            if any(same_plan(e, t) for t in top): continue
+            top.append(e)
+            if len(top) == cfg["lines"]: break
+        top = [trace(e["prefix"]) for e in top]
+        m, tried, searched = branches(pool, top, max(6, cfg["width"] // 3), cfg["budget"] // 6,
+                                      lambda i, n, k: progress(stage="rischi", step=i, steps=n, nodes=nodes + k, best=top[0]["v"]))
     top.sort(key=lambda e: -e["robust"])
-    return {"lines": top, "nodes": nodes, "secs": round(time.time() - t0, 1)}
+    return {"lines": top, "nodes": nodes + m, "branches": tried, "searched": searched, "secs": round(time.time() - t0, 1)}
+
+# ---------- simulazione di molte mani ----------
+SIM = dict(width=8, budget=900)
+def deal(slots, i, seed, size=5):
+    """La mano numero i. Ogni posto del mazzo riceve un numero a caso che dipende solo dal posto e dalla mano:
+    così due varianti dello stesso mazzo pescano le stesse carte, tranne quelle cambiate."""
+    r = random.Random("%d/%d" % (seed, i)); keys = [r.random() for _ in range(80)]
+    return sorted(range(len(slots)), key=lambda k: keys[k])[:size]
+
+def align(base, other):
+    """Mette le carte di other negli stessi posti di base; le differenze occupano i posti rimasti liberi."""
+    left = Counter(other); out = []
+    for c in base:
+        if left[c] > 0: left[c] -= 1; out.append(c)
+        else: out.append(None)
+    new = list(left.elements())
+    out = [c if c is not None else (new.pop(0) if new else None) for c in out] + new
+    return [c for c in out if c is not None] if len(other) < len(base) else out
+
+def one_hand(task):
+    """Una mano della simulazione: linea migliore e peggior interruzione, con la precisione rapida."""
+    path, i, picks, seed = task
+    setup(path); deck = G["slots"]
+    G["hand"] = [deck[k] for k in picks]; s = set(picks); G["deck"] = [c for k, c in enumerate(deck) if k not in s]; G["seed"] = seed * 1000 + i + 1
+    d, pend = play([])
+    try:
+        zero = value(d)[0]
+        if pend and pend[0] == "idle": answer(d, pend[1][-1], pend[2]); resume(d, []); zero = value(d)[0]
+    finally: d.close()
+    ends, nodes = beam(Here, width=SIM["width"], budget=SIM["budget"])
+    e = trace(ends[0]["prefix"]); m, _, _ = branches(Here, [e], 5, SIM["budget"] // 6); w = min(e["branches"], key=lambda b: b["v"], default=None)
+    return {"i": i, "hand": G["hand"], "v": e["v"], "zero": round(zero, 2), "worst": min(e["worst"], e["v"]), "by": w["card"] if w and w["v"] < e["v"] else None,
+            "at": e["steps"][w["at"]]["code"] if w and w["v"] < e["v"] else None, "field": [c for c, _ in e["field"]], "moves": len(e["steps"]),
+            "summons": max((s["sum"] for s in e["steps"]), default=0), "nodes": nodes + m}
+
+_hands = OrderedDict()      # mani già simulate: rifare una prova o cambiare solo la variante non ricalcola il resto
+@guarded
+def simulate(decks, n=100, seed=1, progress=lambda **k: None):
+    """Simula n mani per ogni mazzo. I mazzi dopo il primo sono allineati al primo, quindi le mani si confrontano a coppie."""
+    t0 = time.time(); out = []; base = decks[0]["main"]
+    for j, deck in enumerate(decks):
+        slots = base if j == 0 else align(base, deck["main"])
+        w = {int(k): list(v) for k, v in deck.get("weights", {}).items()}
+        key = hashlib.blake2b(repr((slots, sorted(deck["extra"]), sorted(w.items()), seed, sorted(SIM.items()))).encode(), digest_size=12).digest()
+        cfg = dict(slots=slots, hand=[], deck=[], extra=deck["extra"], seed=1, weights=w); res = [_hands.get((key, i)) for i in range(n)]
+        miss = [i for i in range(n) if res[i] is None]
+        with config_file(cfg) as path:
+            for r in pool_().map(one_hand, [(path, i, deal(slots, i, seed), seed) for i in miss], chunksize=1):
+                res[r["i"]] = r; _hands[(key, r["i"])] = r
+                while len(_hands) > 20000: _hands.popitem(last=False)
+                progress(stage="mani", deck=j, decks=len(decks), step=sum(x is not None for x in res), steps=n, hands=out + [[x for x in res if x]])
+        out.append(res)
+    return {"hands": out, "n": n, "seed": seed, "secs": round(time.time() - t0, 1)}

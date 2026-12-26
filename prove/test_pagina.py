@@ -1,6 +1,7 @@
-"""La pagina vera in Chrome: importare con file, trascinando e incollando, correggere una carta, calcolare e vedere il grafo.
+"""La pagina vera in Chrome: importare con file, trascinando e incollando, correggere una carta, calcolare e vedere il grafo,
+simulare molte mani, confrontare due versioni del mazzo.
 Servono playwright e Chrome. In locale, se mancano, la prova viene saltata; nella CI è obbligatoria."""
-import base64, os, shutil, tempfile, threading, unittest
+import base64, os, re, shutil, tempfile, threading, unittest
 from http.server import ThreadingHTTPServer
 from unittest import mock
 from comune import ESEMPIO, RADICE, c, finto_mazzo, impronte, png
@@ -37,10 +38,10 @@ class Pagina(unittest.TestCase):
 
     def setUp(self):
         self.p = self.br.new_page(viewport={"width": 1500, "height": 900}); self.errori = []; self.p.on("pageerror", lambda e: self.errori.append(str(e)))
-        self.p.goto("http://127.0.0.1:%d/" % self.srv.server_port); self.p.wait_for_selector("#deck .t")
+        self.p.goto("http://127.0.0.1:%d/" % self.srv.server_port); self.p.wait_for_selector("#deck .pezzo")
     def tearDown(self): self.p.close(); self.assertEqual(self.errori, [])
     def manda(self, dati, nome, tipo, come): self.p.evaluate(EVENTO, [base64.b64encode(dati).decode(), nome, tipo, come])
-    def mazzo(self): return self.p.evaluate("[deck.main,deck.extra]")
+    def mazzo(self): return self.p.evaluate("[stato.deck.main,stato.deck.extra]")
 
     def test_screenshot_in_tre_modi(self):
         for come in ("paste", "drop", "file"):
@@ -66,7 +67,7 @@ class Pagina(unittest.TestCase):
         self.p.click("#rev .q.dub"); self.p.fill("#pq", "Drago Bianco Occhi Blu"); self.p.click("#pf [data-k='89631139']")
         self.assertEqual(self.p.locator("#rev .q.dub").count(), 0); self.p.click("#doimp"); self.p.wait_for_function("!document.querySelector('#dlg').open")
         self.assertEqual(self.mazzo()[0][0], 89631139)
-        self.p.reload(); self.p.wait_for_selector("#deck .t"); self.manda(strana, "a.png", "image/png", "paste")
+        self.p.reload(); self.p.wait_for_selector("#deck .pezzo"); self.manda(strana, "a.png", "image/png", "paste")
         self.p.wait_for_function("document.querySelector('#miss').textContent.includes('Tutte sicure')", timeout=60000)
 
     def test_carta_dubbia_non_confermata_resta_fuori(self):
@@ -79,10 +80,71 @@ class Pagina(unittest.TestCase):
     def test_immagine_senza_carte(self):
         self.manda(png(bytes(300 * 200 * 3), 300, 200), "nero.png", "image/png", "paste"); self.p.wait_for_function("document.querySelector('#miss').textContent.startsWith('Non trovo carte')")
 
+    def pesca(self, *nomi):
+        for n in nomi: self.p.click("#deck button[data-c='%d']" % c(n))
+    def linea(self, *nomi, precisione="rapida"):
+        self.pesca(*nomi); self.p.select_option("#depth", precisione); self.p.click("#go"); self.p.wait_for_selector(".nodo.fine", timeout=180000)
+
     def test_calcolo_e_grafo(self):
-        for n in ("E - Emergency Call", "Elemental HERO Liquid Soldier", "Polymerization"): self.p.click("#deck button[data-c='%d']" % c(n))
-        self.p.click("#go"); self.p.wait_for_selector(".n.end", timeout=120000)
-        self.assertGreaterEqual(self.p.locator(".n").count(), 4); self.assertGreater(self.p.locator("#wires path").count(), 2)
-        k = self.p.locator("[data-b]").first; prima = self.p.locator(".neg").count(); k.click(); self.assertNotEqual(self.p.locator(".neg").count(), prima)
+        self.linea("E - Emergency Call", "Elemental HERO Liquid Soldier", "Polymerization")
+        L = self.p.evaluate("stato.res.lines[0]"); self.assertEqual(self.p.locator(".nodo:not(.ramo):not(.fine)").count(), len(L["steps"]))
+        self.assertEqual(self.p.inner_text("#mf .quanto"), ("%.1f" % L["v"]).replace(".", ","))
+        k = self.p.locator("[data-b]").first; prima = self.p.locator(".nodo.ferma").count(), self.p.locator("#wires path").count()
+        k.click(); dopo = self.p.locator(".nodo.ferma").count(), self.p.locator("#wires path").count()
+        self.assertEqual(abs(dopo[0] - prima[0]), 1); self.assertEqual(abs(dopo[1] - prima[1]), 2)        # un filo e un nastro per ogni seconda strada
+
+    def test_nastro_largo_quanto_il_campo(self):
+        """All'ultima carta il nastro è spesso in proporzione al valore finale."""
+        self.linea("E - Emergency Call", "Elemental HERO Liquid Soldier", "Polymerization")
+        alto = self.p.evaluate("document.querySelector('#wires path').getBBox().height"); L = self.p.evaluate("stato.res.lines")
+        m = max(v for l in L for v in [l["v"], *(s["v"] for s in l["steps"]), *(b["v"] for b in l["branches"])]); g = max(L[0]["v"], L[0]["start"], *(s["v"] for s in L[0]["steps"]))
+        self.assertAlmostEqual(alto, max(5, g / m * 116), delta=1.5)
+
+    def test_quinta_evocazione(self):
+        """Il nodo della quinta evocazione, e solo quello, avverte che può entrare Nibiru."""
+        self.linea("Mask Change", "Elemental HERO Liquid Soldier", "Pot of Duality", "A Hero Lives", "Miracle Fusion")
+        for i, L in enumerate(self.p.evaluate("stato.res.lines")):
+            self.p.click("#tabs [data-l='%d']" % i); quinta = next((s["n"] for s in L["steps"] if s["sum"] >= 5), None)
+            segnati = self.p.evaluate("[...document.querySelectorAll('.nodo:not(.ramo) .sopra em')].map(e => [e.closest('.nodo').id, e.textContent])")
+            if quinta is None: self.assertEqual(segnati, [])
+            else: self.assertEqual([x for x, _ in segnati], ["m%d" % quinta]); self.assertIn("Nibiru", segnati[0][1])
+        self.assertTrue(any(s["sum"] >= 5 for L in self.p.evaluate("stato.res.lines") for s in L["steps"]))
+
+    def simula(self):
+        self.p.click("[data-vista='statistiche']"); self.p.evaluate("document.querySelector('#quante').innerHTML = '<option>10</option>'")
+
+    def test_statistica(self):
+        self.simula(); self.p.click("#simula"); self.p.wait_for_function("document.querySelector('#msgsim').textContent.startsWith('Fatto')", timeout=300000)
+        t = self.p.inner_text("#verdetto .verdetto"); m = re.match(r"Su 10 mani, (\d+) \(\d+%\) fanno campo e (\d+) \(\d+%\) reggono", t); self.assertTrue(m, t)
+        self.p.click("#tuttemani summary"); self.p.wait_for_selector("#tuttemani tbody tr"); self.assertEqual(self.p.locator("#tuttemani tbody tr").count(), 10)
+        righe = self.p.evaluate("[...document.querySelectorAll('#tuttemani tbody tr')].map(r => [...r.querySelectorAll('td.n')].slice(0, 2).map(x => +x.textContent.replace(',', '.')))")
+        soglia = float(self.p.input_value("#soglia")); self.assertEqual((sum(a >= soglia for a, _ in righe), sum(b >= soglia for _, b in righe)), (int(m[1]), int(m[2])))
+        self.assertEqual([a for a, _ in righe], sorted(a for a, _ in righe))
+        mano = self.p.evaluate("[...document.querySelectorAll('#tuttemani tbody tr:last-child .fila img')].map(x => +x.src.match(/(\\d+).jpg/)[1])")
+        self.p.locator("#tuttemani [data-mano]").last.click(); self.assertTrue(self.p.is_visible("#linee")); self.assertEqual(self.p.evaluate("stato.hand"), mano)
+        self.p.wait_for_selector(".nodo.fine", timeout=180000)
+
+    def test_confronto_con_uno_scambio(self):
+        vecchia, nuova = c("Pot of Duality"), c("Pot of Prosperity"); self.simula(); self.p.select_option("#contro", "*")
+        self.p.fill(".scambio input[type=number]", "2"); self.p.select_option(".scambio select", str(vecchia)); self.p.fill(".scambio .trova input", "Giara della Prosperità"); self.p.click(".scambio [data-metti='%d']" % nuova)
+        self.p.click("#simula"); self.p.wait_for_function("document.querySelector('#msgsim').textContent.startsWith('Fatto')", timeout=300000)
+        self.assertEqual(self.p.locator(".confronto tbody tr").count(), 4); self.assertEqual(self.p.locator(".barre svg").count(), 2)
+        self.p.click("#usa"); m = self.p.evaluate("stato.deck.main"); self.assertEqual((m.count(vecchia), m.count(nuova), len(m)), (ESEMPIO["main"].count(vecchia) - 2, 2, len(ESEMPIO["main"])))
+
+    def test_scambio_impossibile(self):
+        self.simula(); self.p.select_option("#contro", "*"); self.p.click("#simula"); self.assertIn("Scegli almeno una carta", self.p.inner_text("#msgsim"))
+        self.p.fill(".scambio input[type=number]", "3"); self.p.select_option(".scambio select", str(c("Pot of Duality"))); self.p.click("#simula"); self.assertIn("abbastanza copie", self.p.inner_text("#msgsim"))
+
+    def test_conti(self):
+        """Wilson contro i valori noti, e il margine delle coppie contro il conto fatto a mano."""
+        lo, hi = self.p.evaluate("conti.wilson(71, 100)"); self.assertAlmostEqual(lo, .6146, 3); self.assertAlmostEqual(hi, .7899, 3)
+        self.assertEqual(self.p.evaluate("conti.wilson(0, 10)")[0], 0)
+        r = self.p.evaluate("conti.coppie([1, 2, 3, 4], [2, 2, 5, 4], x => x)")      # differenze 1, 0, 2, 0
+        self.assertAlmostEqual(r["m"], .75); self.assertAlmostEqual(r["margine"], 1.96 * (2.75 / 3) ** .5 / 2); self.assertFalse(r["vera"])
+        self.assertTrue(self.p.evaluate("conti.coppie([1, 2, 3, 4], [2, 3, 4, 5], x => x).vera"))
+
+    def test_tema(self):
+        fondo = lambda: self.p.evaluate("getComputedStyle(document.body).backgroundColor"); a = fondo(); self.p.click("#tema"); b = fondo(); self.assertNotEqual(a, b)
+        self.p.reload(); self.p.wait_for_selector("#deck .pezzo"); self.assertEqual(fondo(), b); self.p.evaluate("localStorage.clear()")
 
 if __name__ == "__main__": unittest.main()

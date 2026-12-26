@@ -133,13 +133,13 @@ class Duel:
         for c in deck: add(0, c, DECK)
         for c in extra: add(0, c, EXTRA)
         for c in hand: add(0, c, HAND)
-        for _ in range(30): add(1, 89631139, DECK)
+        for _ in range(10): add(1, 89631139, DECK)
         for c in OPP_HAND: add(1, c, HAND)
         lib.OCG_StartDuel(self.d)
         self.interrupt, self.used = interrupt, False
         self.steps, self.chain = [], []   # mosse del giocatore; catena in corso (indici di mossa, None = avversario)
         self.solving, self.after = None, None
-        self.lp, self.done, self.win, self.turn = 8000, False, False, 0
+        self.lp, self.done, self.win, self.turn, self.summons = 8000, False, False, 0, 0
         self.k = 0                        # decisioni prese finora (aggiornato da chi cerca)
         self.ending, self.phase = False, 0
 
@@ -197,7 +197,7 @@ class Duel:
     # ---------- messaggi ----------
     def _step(self, typ, code, loc, desc=0):
         self.steps.append({"n": len(self.steps), "type": typ, "code": code, "loc": loc, "desc": desc,
-                           "k": self.k, "res": [], "risks": {}, "phase": self.phase})
+                           "k": self.k, "res": [], "risks": {}, "phase": self.phase, "sum": 0})
         return len(self.steps) - 1
     def _cur(self):
         if self.solving is not None:
@@ -232,11 +232,13 @@ class Duel:
         if t in (60, 62):
             code = r.u32(); loc = r.loc()
             if loc[0] != 0: return None
+            self.summons += 1          # il conto che fa Nibiru: Evocazioni Normali e Speciali del turno
             if t == 60: self._step("ns", code, HAND)
             elif self.solving is not None or self.chain:
                 s = self._cur()
                 if s: s["res"].append(("ss", code))
             else: self._step("ss", code, getattr(self, "_from", {}).get(code, HAND))
+            if self.steps: (self._cur() or self.steps[-1])["sum"] = self.summons
             return None
         if t == 50:
             code = r.u32(); a = r.loc(); b = r.loc(); why = r.u32()

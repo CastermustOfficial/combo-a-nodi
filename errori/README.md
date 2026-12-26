@@ -57,3 +57,10 @@ Storico degli errori commessi. Non si cancella niente: si aggiunge in fondo.
 - **Come ce ne siamo accorti**: passava su Linux e falliva sul PC di sviluppo, prima del push.
 - **Correzione**: la suite della pagina usa una cartella temporanea con il solo mazzo di esempio.
 - **Regola**: una prova non legge mai i dati di chi la lancia.
+
+## 9. Il programma rinunciava a cercare carte per non esporsi
+
+- **Cosa è successo**: tra due linee doveva spareggiare quella con meno occasioni per l'avversario, ma il peso era troppo grande. L'effetto di Stratos costava 1,5 punti, e la carta che aggiunge alla mano ne vale 0,6: da solo non veniva mai proposto.
+- **Come ce ne siamo accorti**: nella prima statistica su 100 mani Stratos risultava la carta peggiore del mazzo di esempio.
+- **Correzione**: i pesi sono dieci volte più piccoli. Sulle stesse 40 mani il campo medio passa da 12,29 a 12,91 e quelle che fanno campo da 24 a 30.
+- **Regola**: uno spareggio non deve mai pesare più della differenza che spareggia. Prova: `test_non_rinuncia_a_una_ricerca`.

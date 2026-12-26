@@ -3,7 +3,8 @@ import os, sys, zipfile
 
 RADICE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILE = ["Avvia.bat", "README.md", "LICENSE", "app.py", "engine.py", "search.py", "bin/ocgcore.dll", "bin/scripts.zip", "data/cards.db",
-        "dati/impronte.bin", "decks/Esempio EROE.json", "web/index.html", "web/riconosci.js",
+        "dati/impronte.bin", "decks/Esempio EROE.json", "web/index.html", "web/stile.css", "web/font/commissioner.woff2", "web/font/OFL.txt",
+        *("web/%s.js" % n for n in ("principale", "comune", "mazzo", "grafo", "statistica", "riconosci")),
         *(d + "/README.md" for d in ("errori", "piano", "idea", "test", "analisi"))]
 
 def main():

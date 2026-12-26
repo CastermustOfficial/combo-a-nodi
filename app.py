@@ -5,9 +5,11 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DECKS, IMG, WEB = (os.path.join(ROOT, *p) for p in (("decks",), ("data", "img"), ("web",)))
 PORT = 8377
-STATIC = {"/": (os.path.join(WEB, "index.html"), "text/html; charset=utf-8"),
-          "/riconosci.js": (os.path.join(WEB, "riconosci.js"), "text/javascript; charset=utf-8"),
-          "/impronte.bin": (os.path.join(ROOT, "dati", "impronte.bin"), "application/octet-stream")}
+JS = ("principale", "comune", "mazzo", "grafo", "statistica", "riconosci")
+STATIC = {"/": (os.path.join(WEB, "index.html"), "text/html; charset=utf-8"), "/stile.css": (os.path.join(WEB, "stile.css"), "text/css; charset=utf-8"),
+          "/font/commissioner.woff2": (os.path.join(WEB, "font", "commissioner.woff2"), "font/woff2"),
+          "/impronte.bin": (os.path.join(ROOT, "dati", "impronte.bin"), "application/octet-stream"),
+          **{"/%s.js" % n: (os.path.join(WEB, n + ".js"), "text/javascript; charset=utf-8") for n in JS}}
 LEARNED = os.path.join(ROOT, "data", "apprese.json")     # illustrazioni corrette a mano dall'utente
 import engine as E, search as S
 
@@ -102,28 +104,58 @@ def learn(items):
 
 class Stop(Exception): pass
 SOLVING = threading.Lock()
-def run(job, cfg):
+def cards_in(x, out):
+    """Tutti i codici di carta citati in un risultato, a qualunque profondità."""
+    for e in x:
+        out.update(e["hand"]); out.update(c for c, _ in e["field"] + e["st"]); out.update(e["gy"]); out.update(e["ban"])
+        for s in e["steps"]:
+            out.add(s["code"]); out.update(c for _, c in s["res"]); out.update(s["risks"]); out.update([s["hit"]] if "hit" in s else [])
+            s["label"] = E.effect_label(s["desc"]) if s["type"] == "act" else ""
+        cards_in([b["alt"] for b in e.get("branches", ())], out)
+    return out
+
+def run(job, work):
+    """Un calcolo alla volta. work riceve la funzione per segnalare l'avanzamento e restituisce il risultato."""
     def progress(**k):
         if job["stop"]: raise Stop()
         job["progress"] = k
     with SOLVING:
         try:
             if job["stop"]: raise Stop()
-            res = S.solve(cfg, progress)
-            codes = set(cfg["hand"])
-            def walk(e):
-                for s in e["steps"]:
-                    codes.add(s["code"]); codes.update(c for _, c in s["res"]); codes.update(s["risks"])
-                    s["label"] = E.effect_label(s["desc"]) if s["type"] == "act" else ""
-                for k in ("field", "st"): codes.update(c for c, _ in e[k])
-                for k in ("hand", "gy", "ban"): codes.update(e[k])
-                for b in e.get("branches", ()): codes.add(b["card"]); walk(b["alt"])
-            for e in res["lines"]: walk(e)
-            res["cards"] = {c: info(c) for c in codes if E.row(c)}
-            job["result"] = res
+            job["result"] = work(progress)
         except Stop: job["error"] = "Calcolo annullato."
         except Exception as x:
             traceback.print_exc(); job["error"] = "Errore nel calcolo: %s" % x
+
+def start(work):
+    for j in JOBS.values(): j["stop"] = True      # il nuovo calcolo ferma il vecchio
+    for k in sorted(JOBS)[:-5]: del JOBS[k]
+    i = str(time.time_ns()); JOBS[i] = {"stop": False, "progress": {}}
+    threading.Thread(target=run, args=(JOBS[i], work), daemon=True).start()
+    return {"id": i}
+
+def solve(b):
+    hand, deck = [int(c) for c in b["hand"]], [int(c) for c in b["main"]]
+    for c in hand:
+        if c in deck: deck.remove(c)
+    w, bud = {"rapida": (8, 1500), "normale": (16, 5000), "accurata": (64, 40000)}.get(b.get("depth"), (16, 5000))
+    cfg = dict(hand=hand, deck=deck, extra=[int(c) for c in b["extra"]], seed=int(b.get("seed", 7)), width=w, budget=bud, lines=3,
+               weights={int(k): [float(x) for x in v] for k, v in b.get("weights", {}).items()})
+    def work(progress):
+        r = S.solve(cfg, progress); r["cards"] = {c: info(c) for c in cards_in(r["lines"], set(hand)) if E.row(c)}
+        return r
+    return start(work)
+
+def simulate(b):
+    decks = [{"main": [int(c) for c in d["main"]], "extra": [int(c) for c in d["extra"]], "weights": d.get("weights", {})} for d in b["decks"][:2]]
+    n = max(10, min(1000, int(b.get("n", 100))))
+    if any(len(d["main"]) < 5 for d in decks): raise ValueError("servono almeno 5 carte nel Main Deck")
+    def work(progress):
+        r = S.simulate(decks, n, int(b.get("seed", 1)), progress)
+        codes = {c for h in r["hands"] for x in h for c in x["hand"] + x["field"] + [x["by"], x["at"]] if c}
+        r["cards"] = {c: info(c) for c in codes if E.row(c)}
+        return r
+    return start(work)
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -169,18 +201,8 @@ class H(BaseHTTPRequestHandler):
             if self.path == "/api/stop":
                 if b.get("id") in JOBS: JOBS[b["id"]]["stop"] = True
                 return self.out({})
-            if self.path == "/api/solve":
-                hand, deck = [int(c) for c in b["hand"]], [int(c) for c in b["main"]]
-                for c in hand:
-                    if c in deck: deck.remove(c)
-                w, bud = {"rapida": (8, 1500), "normale": (16, 5000), "accurata": (32, 20000)}.get(b.get("depth"), (16, 5000))
-                cfg = dict(hand=hand, deck=deck, extra=[int(c) for c in b["extra"]], seed=int(b.get("seed", 7)), width=w, budget=bud, lines=3,
-                           weights={int(k): [float(x) for x in v] for k, v in b.get("weights", {}).items()})
-                for j in JOBS.values(): j["stop"] = True      # un calcolo alla volta: il nuovo ferma il vecchio
-                for k in sorted(JOBS)[:-5]: del JOBS[k]
-                i = str(time.time_ns()); JOBS[i] = {"stop": False, "progress": {}}
-                threading.Thread(target=run, args=(JOBS[i], cfg), daemon=True).start()
-                return self.out({"id": i})
+            if self.path == "/api/solve": return self.out(solve(b))
+            if self.path == "/api/simulate": return self.out(simulate(b))
         except Exception as x: return self.out({"error": str(x)}, code=500)
         self.out({"error": "non trovato"}, code=404)
 

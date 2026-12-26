@@ -1,9 +1,11 @@
 """Importazione dei mazzi, nomi dei file e servizio locale."""
-import http.client, json, os, tempfile, threading, time, unittest
+import http.client, json, os, sys, tempfile, threading, time, unittest
 from http.server import ThreadingHTTPServer
 from unittest import mock
-from comune import ESEMPIO, c
+from comune import ESEMPIO, RADICE, c
 import app
+sys.path.insert(0, os.path.join(RADICE, "strumenti"))
+import impacchetta
 
 class Elenchi(unittest.TestCase):
     def test_ydk(self):
@@ -45,9 +47,15 @@ class Servizio(unittest.TestCase):
     def test_solo_questo_computer(self): self.assertEqual(self.chiedi("/api/decks", host="esempio.it")[0], 403)
     def test_rifiuta_moduli_di_altri_siti(self): self.assertEqual(self.chiedi("/api/save", {}, tipo="text/plain")[0], 415)
     def test_file_serviti(self):
-        for via in ("/", "/riconosci.js", "/impronte.bin"):
+        for via in app.STATIC:
             with self.subTest(via): s, d = self.chiedi(via); self.assertEqual(s, 200); self.assertTrue(d)
         self.assertEqual(self.chiedi("/app.py")[0], 404)
+
+    def test_ogni_file_della_pagina_e_servito_e_impacchettato(self):
+        """Un file nuovo in web/ deve arrivare sia al browser sia a chi scarica il pacchetto."""
+        web = {os.path.relpath(os.path.join(d, f), RADICE).replace(os.sep, "/") for d, _, l in os.walk(os.path.join(RADICE, "web")) for f in l}
+        serviti = {os.path.relpath(p, RADICE).replace(os.sep, "/") for p, _ in app.STATIC.values()}
+        self.assertEqual(web - serviti, {"web/font/OFL.txt"}); self.assertEqual(web - set(impacchetta.FILE), set()); self.assertEqual(serviti - set(impacchetta.FILE), set())
 
     def test_salva_e_rilegge(self):
         with mock.patch.object(app, "DECKS", os.path.join(self.tmp.name, "mazzi")):
@@ -74,5 +82,16 @@ class Servizio(unittest.TestCase):
             time.sleep(.25)
         self.assertIsNone(j["error"]); campo = [x for x, _ in j["result"]["lines"][0]["field"]]
         self.assertTrue(set(campo) & set(ESEMPIO["extra"])); self.assertEqual(j["result"]["cards"][str(c("Polymerization"))]["name"], "Polimerizzazione")
+
+    def test_simulazione(self):
+        i = self.chiedi("/api/simulate", {"decks": [ESEMPIO, {**ESEMPIO, "main": ESEMPIO["main"][1:]}], "n": 10})[1]["id"]
+        for _ in range(480):
+            j = self.chiedi("/api/job?id=" + i)[1]
+            if j["result"] or j["error"]: break
+            time.sleep(.25)
+        self.assertIsNone(j["error"]); self.assertEqual([len(h) for h in j["result"]["hands"]], [10, 10])
+        for x in j["result"]["hands"][0]: self.assertIn(str(x["hand"][0]), j["result"]["cards"])
+
+    def test_simulazione_rifiuta_un_mazzo_troppo_piccolo(self): self.assertEqual(self.chiedi("/api/simulate", {"decks": [{"main": [1], "extra": []}]})[0], 500)
 
 if __name__ == "__main__": unittest.main()

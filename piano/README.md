@@ -6,11 +6,14 @@
 - [x] Ricerca delle linee, con rischi e seconde strade (primo commit)
 - [x] Pagina a nodi con le immagini delle carte (primo commit)
 - [x] Mazzo da screenshot, `.ydk` o elenco: file, trascinamento, Ctrl+V (primo commit)
+- [x] Nuova interfaccia: la linea come un fiume, tema chiaro e scuro (versione 0.2.0)
+- [x] Nibiru: conto delle evocazioni, avviso sulla quinta, seconda strada (versione 0.2.0)
+- [x] Statistica su molte mani e confronto tra due versioni del mazzo (versione 0.2.0)
+- [x] Ricerca più veloce: duelli tenuti aperti e cache degli stati uguali (versione 0.2.0)
 
 ## Da fare, in ordine
 
-1. [ ] **Nuova interfaccia.** La pagina attuale funziona; va ripensata perché sia bella, non solo utile.
-2. [ ] **Foto di carte vere.** Le foto sono storte e in prospettiva: punti ORB o SIFT e RANSAC per raddrizzare ogni carta, poi la stessa impronta degli screenshot.
-3. [ ] **Andare per secondi.** Il campo avversario va messo a mano, e la ricerca deve poterlo rompere.
-4. [ ] **Più interruzioni nello stesso turno.** Oggi se ne prova una alla volta.
-5. [ ] **Maxx "C" nel calcolo.** Oggi è solo segnalata: servirebbe decidere quando conviene fermarsi.
+1. [ ] **Foto di carte vere.** Le foto sono storte e in prospettiva: punti ORB o SIFT e RANSAC per raddrizzare ogni carta, poi la stessa impronta degli screenshot.
+2. [ ] **Andare per secondi.** Il campo avversario va messo a mano, e la ricerca deve poterlo rompere.
+3. [ ] **Più interruzioni nello stesso turno.** Oggi se ne prova una alla volta.
+4. [ ] **Maxx "C" nel calcolo.** Oggi è solo segnalata: servirebbe decidere quando conviene fermarsi.

@@ -1,10 +1,11 @@
 # Combo a nodi
 
-Dai al programma un mazzo di Yu-Gi-Oh! e una mano: lui prova le giocate del primo turno con il motore di EDOPro e disegna la linea migliore come un grafo, con le immagini delle carte.
+Dai al programma un mazzo di Yu-Gi-Oh! e una mano: lui prova le giocate del primo turno con il motore di EDOPro e disegna la linea migliore come un fiume di carte.
 
-- **Oro**: una carta porta all'altra.
-- **Rosso**: l'avversario ti ferma in quel punto, e questa è la miglior giocata che ti resta.
-- **Ordine**: la linea consigliata tiene conto sia del campo finale sia di quanto regge se viene fermata.
+- **Nastro blu**: è la linea. In ogni punto è largo quanto vale il campo in quel momento.
+- **Nastro rosso**: l'avversario ti ferma in quel punto, e questa è la miglior giocata che ti resta.
+- **Quinta evocazione**: la carta da cui l'avversario può usare Nibiru è segnata.
+- **Statistiche**: quante mani fanno campo, quante sono brick, quante reggono un'interruzione, e se una versione del mazzo è migliore di un'altra.
 
 ## Avvio su Windows
 
@@ -26,16 +27,23 @@ Le carte di cui il riconoscimento non è sicuro appaiono in rosso: cliccale e sc
 
 **I tuoi mazzi.** "Salva" li mette nella cartella `decks/`, sul tuo computer. Git li ignora: nella repo c'è solo il mazzo di esempio.
 
-**Calcolare.** Clicca le carte del mazzo per metterle in mano, poi premi "Calcola". Con il tasto destro su una carta vedi il testo e quanto vale; puoi cambiare i numeri e ricalcolare.
+**Calcolare.** Clicca le carte del mazzo per metterle in mano, poi premi "Calcola". Con il tasto destro su una carta del mazzo vedi il testo e quanto vale; puoi cambiare i numeri e ricalcolare.
 
-**Muoversi nel grafo.** Trascina lo sfondo per spostarti, usa la rotella per lo zoom, trascina la barra di un nodo per spostarlo.
+**Leggere la linea.** Sotto ogni carta c'è chi può fermarla e quanto perdi. Clicca un'interruzione per aprire o chiudere la sua seconda strada.
+
+**Muoversi nel grafo.** Trascina lo sfondo per spostarti, usa la rotella per lo zoom, trascina una carta per spostarla.
+
+**Simulare molte mani.** In "Statistiche" scegli quante mani e premi "Simula". Il programma pesca le mani, gioca il primo turno di ognuna e prova a fermarla nel punto peggiore. Clicca una barra per vedere la linea di quella mano.
+
+**Confrontare due versioni.** In "Confronta con" scegli un altro mazzo salvato, oppure lo stesso mazzo con qualche scambio. Le due versioni pescano le stesse mani, tranne le carte cambiate. Il programma dice quanto cambia il campo e con quale margine d'errore; se la differenza è troppo piccola per vederla, lo dice.
 
 ## Limiti
 
 - Calcola solo il primo turno di chi comincia.
-- Prova una sola interruzione alla volta: Fioritura di Cenere, Droll, Impermanenza Infinita e Ghost Ogre. Maxx "C" è soltanto segnalata.
+- Prova una sola interruzione alla volta: Fioritura di Cenere, Droll, Impermanenza Infinita, Ghost Ogre e Nibiru. Maxx "C" è soltanto segnalata.
 - Il valore di un campo è una stima ricavata dal testo delle carte.
 - Le mosse sono legali secondo EDOPro, ma nei mazzi con combo lunghe la linea migliore in assoluto può sfuggire.
+- La simulazione usa la precisione rapida. Serve a confrontare mazzi, non a trovare la linea migliore di una mano.
 - Le pescate dipendono dall'ordine del mazzo, che è fisso: sono segnate come "a caso".
 - Il riconoscimento funziona sugli screenshot. Le foto di carte vere non sono ancora supportate.
 
@@ -56,9 +64,12 @@ Le prove si lanciano con `python -m unittest discover -s prove -v`; i dettagli s
 | Parte | Cosa fa |
 |---|---|
 | `engine.py` | Parla con il motore: gioca un turno ed espone ogni decisione |
-| `search.py` | Cerca le linee, le seconde strade e l'ordine migliore |
+| `search.py` | Cerca le linee e le seconde strade, simula molte mani |
 | `app.py` | Servizio locale, mazzi e importazione |
-| `web/index.html` | La pagina |
+| `web/index.html`, `web/stile.css` | La pagina e il suo aspetto, con tema chiaro e scuro |
+| `web/grafo.js` | La linea come fiume di carte |
+| `web/statistica.js` | Simulazione di molte mani e confronto |
+| `web/mazzo.js` | Mazzo, mano, dettagli delle carte e importazione |
 | `web/riconosci.js` | Riconosce le carte in uno screenshot |
 | `strumenti/` | Costruiscono motore, archivio, impronte e pacchetto |
 
@@ -72,5 +83,6 @@ Il codice è distribuito con licenza [AGPL-3.0](LICENSE), la stessa del motore c
 - Script delle carte: [CardScripts](https://github.com/ProjectIgnis/CardScripts) di Project Ignis, AGPL-3.0.
 - Archivio delle carte: [BabelCDB](https://github.com/ProjectIgnis/BabelCDB) di Project Ignis.
 - Nomi italiani e immagini: [YGOPRODeck](https://ygoprodeck.com/). Le immagini non sono incluse nella repo.
+- Carattere: [Commissioner](https://github.com/kosbarts/Commissioner) di Kostas Bartsokas, licenza SIL Open Font 1.1, in `web/font/`.
 
 Yu-Gi-Oh! e i testi delle carte appartengono ai rispettivi proprietari. Questo è un progetto di appassionati, senza legami con Konami.

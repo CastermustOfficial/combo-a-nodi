@@ -52,6 +52,51 @@ int main() {
 }
 '''
 
+# Sostituisce l'allocatore di Lua: la ricerca crea migliaia di duelli brevi, e chiedere la memoria
+# al sistema per ogni oggetto costa più della partita. Blocchi grandi, riusati dentro lo stesso duello.
+ALLOCATORE = r'''
+#include <cstdlib>
+#include <cstring>
+struct arena { char* cur; char* end; void* blocchi; void* liberi[33]; size_t vivi; };
+static void* arena_prendi(arena* a, size_t n) {
+  size_t k = (n + 15) >> 4;
+  if (k > 32) return malloc(n);
+  if (void* p = a->liberi[k]) { a->liberi[k] = *(void**)p; return p; }
+  size_t b = k << 4;
+  if ((size_t)(a->end - a->cur) < b) {
+    const size_t g = 1 << 19; char* m = (char*)malloc(g); if (!m) return NULL;
+    *(void**)m = a->blocchi; a->blocchi = m; a->cur = m + 16; a->end = m + g;
+  }
+  void* p = a->cur; a->cur += b; return p;
+}
+static void arena_lascia(arena* a, void* p, size_t n) {
+  size_t k = (n + 15) >> 4;
+  if (k > 32) free(p); else { *(void**)p = a->liberi[k]; a->liberi[k] = p; }
+}
+static void *l_alloc (void *ud, void *ptr, size_t osize, size_t nsize) {
+  arena* a = (arena*)ud;
+  if (nsize == 0) {
+    if (!ptr) return NULL;
+    a->vivi -= osize; arena_lascia(a, ptr, osize);
+    if (a->vivi == 0) { void* b = a->blocchi; while (b) { void* n = *(void**)b; free(b); b = n; } free(a); }
+    return NULL;
+  }
+  if (!ptr) { void* p = arena_prendi(a, nsize); if (p) a->vivi += nsize; return p; }
+  size_t ko = (osize + 15) >> 4, kn = (nsize + 15) >> 4;
+  if (ko == kn && ko <= 32) { a->vivi += nsize - osize; return ptr; }
+  if (ko > 32 && kn > 32) { void* p = realloc(ptr, nsize); if (p) a->vivi += nsize - osize; return p; }
+  void* p = arena_prendi(a, nsize); if (!p) return NULL;
+  memcpy(p, ptr, osize < nsize ? osize : nsize); arena_lascia(a, ptr, osize); a->vivi += nsize - osize; return p;
+}
+'''
+
+def con_allocatore(testo):
+    """lauxlib.c con il nuovo allocatore. Si ferma se il sorgente di Lua non è più quello previsto."""
+    i = testo.index("static void *l_alloc"); j = testo.index("\n}", i) + 2
+    chiamata = "lua_newstate(l_alloc, NULL)"
+    if testo.count(chiamata) != 1: sys.exit("lauxlib.c è cambiato: va rivisto ALLOCATORE.")
+    return testo[:i] + ALLOCATORE.strip() + testo[j:].replace(chiamata, "lua_newstate(l_alloc, calloc(1, sizeof(arena)))")
+
 def esegui(*comando, **k):
     subprocess.run(comando, check=True, **k)
 
@@ -76,9 +121,10 @@ def compila(sistema):
     sorgenti = glob.glob(os.path.join(core, "*.cpp"))
     for b in LUA:
         f = os.path.join(ogg, "lua_%s.cpp" % b)
-        with open(f, "w", encoding="utf-8") as h: h.write(testa + open(os.path.join(lua, "src", b + ".c"), encoding="utf-8").read())
+        with open(os.path.join(lua, "src", b + ".c"), encoding="utf-8") as h: testo = h.read()
+        with open(f, "w", encoding="utf-8") as h: h.write(testa + (con_allocatore(testo) if b == "lauxlib" else testo))
         sorgenti.append(f)
-    opz = ["-target", bersaglio, "-std=c++17", "-O2", "-w", "-fno-rtti", "-DOCGCORE_EXPORT_FUNCTIONS",
+    opz = ["-target", bersaglio, "-std=c++17", "-O3", "-w", "-fno-rtti", "-DOCGCORE_EXPORT_FUNCTIONS",
            "-I" + os.path.join(lua, "src"), "-I" + core] + (["-fPIC"] if sistema == "linux" else [])
     def uno(f): zig(*opz, "-c", f, "-o", os.path.join(ogg, os.path.basename(f)[:-4] + ".o"))
     with ThreadPoolExecutor(os.cpu_count() or 2) as ex: list(ex.map(uno, sorgenti))
