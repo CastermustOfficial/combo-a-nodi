@@ -1,0 +1,8 @@
+/bin/
+/data/
+/costruzione/
+__pycache__/
+*.pyc
+# I mazzi salvati restano sul computer di chi li usa.
+/decks/*
+!/decks/Esempio EROE.json

@@ -1,0 +1,154 @@
+"""Costruisce da zero le parti che non stanno nella repo: motore, script compilati e archivio carte.
+
+Uso:  python strumenti/costruisci.py            solo per questo sistema
+      python strumenti/costruisci.py --tutto    libreria per Linux e per Windows (da Linux)
+
+Servono git e il pacchetto ziglang (pip install ziglang), che fa da compilatore C++.
+"""
+import argparse, glob, json, os, shutil, sqlite3, subprocess, sys, urllib.request, zipfile
+from concurrent.futures import ThreadPoolExecutor
+
+RADICE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LAVORO = os.path.join(RADICE, "costruzione")
+# Versioni fissate: per aggiornare le carte si cambiano questi numeri e si rilanciano le prove.
+FONTI = {
+    "motore": ("https://github.com/edo9300/ygopro-core.git", "e7f3e9b461c09c1aca63a291883bb33ac21d6f58"),
+    "script": ("https://github.com/ProjectIgnis/CardScripts.git", "f9c46a68b3ef03cf1c39bc5a6a8679e80ccacbf6"),
+    "archivio": ("https://github.com/ProjectIgnis/BabelCDB.git", "7511a6c94794fb69d437744ee98af42a852ce138"),
+}
+LUA = ("lapi lauxlib lbaselib lcode lctype ldebug ldo ldump lfunc lgc liolib llex lmathlib lmem lobject lopcodes "
+       "lparser lstate lstring lstrlib ltable ltablib ltm lundump lvm lzio").split()
+BERSAGLI = {"linux": ("x86_64-linux-gnu.2.28", "libocgcore.so"), "win32": ("x86_64-windows-gnu", "ocgcore.dll")}
+# Nomi italiani letti sulle carte in Master Duel e assenti dall'elenco di YGOPRODeck.
+NOMI = {
+    "Millennium Ankh": "Ankh del Millennio",
+    "Shield of the Millennium Dynasty": "Scudo della Dinastia del Millennio",
+    "Golem that Guards the Millennium Treasures": "Golem che fa la Guardia ai Tesori del Millennio",
+    "Heart of the Blue-Eyes": "Cuore degli Occhi Blu",
+    "Sengenjin Wakes from a Millennium": "Sengenjin si Risveglia da un Millennio",
+    "Exxod Fires of Rage": "Fuochi della Rabbia Exxod",
+    "Wedju Temple": "Tempio Wedju",
+    "The Unstoppable Exodia Incarnate": "L'Inarrestabile Exodia Incarnato",
+    "Mound of the Bound Creator": "Monte del Creatore di Legami",
+    "The Winged Dragon of Ra - Sphere Mode": "Drago Alato di Ra – Modalità Sfera",
+}
+DUMP = r'''
+#include "lua.h"
+#include "lauxlib.h"
+#include <cstdio>
+#include <iostream>
+#include <string>
+static int scrivi(lua_State*, const void* p, size_t n, void* f) { return fwrite(p, 1, n, (FILE*)f) != n; }
+int main() {
+    lua_State* L = luaL_newstate(); std::string da, a; int errori = 0;
+    while(std::getline(std::cin, da) && std::getline(std::cin, a)) {
+        if(luaL_loadfile(L, da.c_str())) { fprintf(stderr, "%s\n", lua_tostring(L, -1)); lua_pop(L, 1); ++errori; continue; }
+        FILE* f = fopen(a.c_str(), "wb");
+        if(!f || lua_dump(L, scrivi, f, 1)) { fprintf(stderr, "non scritto: %s\n", a.c_str()); ++errori; }
+        if(f) fclose(f);
+        lua_pop(L, 1);
+    }
+    return errori != 0;
+}
+'''
+
+def esegui(*comando, **k):
+    subprocess.run(comando, check=True, **k)
+
+def scarica():
+    for nome, (url, versione) in FONTI.items():
+        d = os.path.join(LAVORO, nome)
+        if not os.path.isdir(os.path.join(d, ".git")):
+            os.makedirs(d, exist_ok=True); esegui("git", "init", "-q", d); esegui("git", "-C", d, "remote", "add", "origin", url)
+        esegui("git", "-C", d, "fetch", "-q", "--depth", "1", "origin", versione)
+        esegui("git", "-C", d, "checkout", "-q", "--force", versione)
+        if nome == "motore": esegui("git", "-C", d, "submodule", "update", "-q", "--init", "--depth", "1")
+        print("scaricato", nome, versione[:10], flush=True)
+
+def zig(*argomenti): esegui(sys.executable, "-m", "ziglang", "c++", *argomenti)
+
+def compila(sistema):
+    """Compila motore e Lua (come C++) per il sistema indicato; restituisce la cartella degli oggetti."""
+    bersaglio, libreria = BERSAGLI[sistema]
+    core = os.path.join(LAVORO, "motore"); lua = os.path.join(core, "lua"); ogg = os.path.join(LAVORO, "oggetti-" + sistema)
+    os.makedirs(ogg, exist_ok=True)
+    testa = open(os.path.join(lua, "luaconf-customize.h"), encoding="utf-8").read()
+    sorgenti = glob.glob(os.path.join(core, "*.cpp"))
+    for b in LUA:
+        f = os.path.join(ogg, "lua_%s.cpp" % b)
+        with open(f, "w", encoding="utf-8") as h: h.write(testa + open(os.path.join(lua, "src", b + ".c"), encoding="utf-8").read())
+        sorgenti.append(f)
+    opz = ["-target", bersaglio, "-std=c++17", "-O2", "-w", "-fno-rtti", "-DOCGCORE_EXPORT_FUNCTIONS",
+           "-I" + os.path.join(lua, "src"), "-I" + core] + (["-fPIC"] if sistema == "linux" else [])
+    def uno(f): zig(*opz, "-c", f, "-o", os.path.join(ogg, os.path.basename(f)[:-4] + ".o"))
+    with ThreadPoolExecutor(os.cpu_count() or 2) as ex: list(ex.map(uno, sorgenti))
+    os.makedirs(os.path.join(RADICE, "bin"), exist_ok=True)
+    zig("-target", bersaglio, "-shared", "-s", "-o", os.path.join(RADICE, "bin", libreria), *(os.path.join(ogg, os.path.basename(f)[:-4] + ".o") for f in sorgenti))
+    for f in glob.glob(os.path.join(RADICE, "bin", "*.lib")) + glob.glob(os.path.join(RADICE, "bin", "*.pdb")): os.remove(f)
+    print("compilato bin/" + libreria, flush=True)
+    return ogg
+
+def script(ogg):
+    """Precompila gli script Lua: caricarli già compilati rende la ricerca molto più veloce."""
+    lua = os.path.join(LAVORO, "motore", "lua"); f = os.path.join(ogg, "precompila.cpp"); bersaglio = BERSAGLI[sys.platform][0]
+    with open(f, "w", encoding="utf-8") as h: h.write(open(os.path.join(lua, "luaconf-customize.h"), encoding="utf-8").read() + DUMP)
+    prog = os.path.join(ogg, "precompila.exe")
+    zig("-target", bersaglio, "-std=c++17", "-O2", "-w", "-I" + os.path.join(lua, "src"), f, *glob.glob(os.path.join(ogg, "lua_*.o")), "-o", prog)
+    base, dest, visti, righe = os.path.join(LAVORO, "script"), os.path.join(LAVORO, "compilati"), set(), []
+    shutil.rmtree(dest, ignore_errors=True); os.makedirs(dest)
+    for d in ("", "official", "pre-release"):       # a parità di nome vale il primo trovato
+        for p in sorted(glob.glob(os.path.join(glob.escape(os.path.join(base, d)), "**" if d else "", "*.lua"), recursive=True)):
+            n = os.path.basename(p)
+            if n not in visti: visti.add(n); righe += [p, os.path.join(dest, n)]
+    esegui(prog, input="\n".join(righe) + "\n", text=True)
+    with zipfile.ZipFile(os.path.join(RADICE, "bin", "scripts.zip"), "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for n in sorted(visti): z.write(os.path.join(dest, n), n)
+    print("precompilati", len(visti), "script", flush=True)
+
+def nomi_italiani():
+    f = os.path.join(LAVORO, "nomi_it.json")
+    if not os.path.exists(f):
+        rq = urllib.request.Request("https://db.ygoprodeck.com/api/v7/cardinfo.php?language=it", headers={"User-Agent": "Mozilla/5.0 (combo-a-nodi)"})
+        with urllib.request.urlopen(rq, timeout=120) as r: carte = json.load(r)["data"]
+        with open(f, "w", encoding="utf-8") as h: json.dump({c["id"]: c["name"] for c in carte}, h, ensure_ascii=False)
+    with open(f, encoding="utf-8") as h: return {int(k): v for k, v in json.load(h).items()}
+
+def archivio():
+    """Riunisce i database di Project Ignis in data/cards.db. main=1 indica le carte che si possono scegliere."""
+    try: it = nomi_italiani()
+    except Exception as x: print("ATTENZIONE: nomi italiani non scaricati (%s): restano quelli inglesi" % x, file=sys.stderr); it = {}
+    os.makedirs(os.path.join(RADICE, "data"), exist_ok=True)
+    out = os.path.join(RADICE, "data", "cards.db"); tmp = out + ".nuovo"
+    if os.path.exists(tmp): os.remove(tmp)
+    o = sqlite3.connect(tmp); visti = set()
+    o.execute("create table cards(id integer primary key,alias,setcode,type,level,attribute,race,atk,def,name,name_it,desc,strs,main)")
+    file = [p for p in glob.glob(os.path.join(LAVORO, "archivio", "*.cdb")) if not any(x in os.path.basename(p) for x in ("rush", "skill", "goat", "unofficial"))]
+    colonne = ",".join("t.str%d" % i for i in range(1, 17))
+    for p in sorted(file, key=lambda p: (os.path.basename(p) != "cards.cdb", os.path.basename(p))):
+        c = sqlite3.connect(p)
+        for r in c.execute("select d.id,d.alias,d.setcode,d.type,d.level,d.attribute,d.race,d.atk,d.def,t.name,t.desc," + colonne + " from datas d join texts t on d.id=t.id order by d.id"):
+            scelta = r[1] == 0 and r[0] < 300000000 and not r[3] & 0x4000 and r[9] not in visti   # 0x4000: segnalini
+            if scelta: visti.add(r[9])
+            o.execute("insert or ignore into cards values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (*r[:10], NOMI.get(r[9]) or it.get(r[0]) or it.get(r[1]),
+                      r[10].replace("\r", ""), "\x1f".join(x or "" for x in r[11:]).rstrip("\x1f"), int(scelta)))
+        c.close()
+    # Carte con un nome proprio ma trattate come un'altra, per esempio "Fallen of the White Dragon".
+    for i, nome, alias in o.execute("select id,name,alias from cards where alias>0 and main=0 and id<300000000 and not type&0x4000").fetchall():
+        b = o.execute("select name from cards where id=?", (alias,)).fetchone()
+        if b and b[0] != nome and nome not in visti and "(" not in nome and abs(i - alias) >= 20:
+            visti.add(nome); o.execute("update cards set main=1 where id=?", (i,))
+    o.execute("create index per_nome on cards(name)"); o.execute("create index per_nome_it on cards(name_it)")
+    o.commit(); o.execute("vacuum"); n = o.execute("select count(*) from cards").fetchone()[0]; o.close(); os.replace(tmp, out)
+    print("archivio:", n, "carte", flush=True)
+
+def main():
+    a = argparse.ArgumentParser(description="Costruisce motore, script e archivio carte."); a.add_argument("--tutto", action="store_true", help="compila anche per l'altro sistema")
+    tutto = a.parse_args().tutto
+    if sys.platform not in BERSAGLI: sys.exit("Sistema non supportato: servono Windows o Linux a 64 bit.")
+    os.makedirs(LAVORO, exist_ok=True); scarica(); script(compila(sys.platform))
+    if tutto:
+        for s in BERSAGLI:
+            if s != sys.platform: compila(s)
+    archivio()
+
+if __name__ == "__main__": main()

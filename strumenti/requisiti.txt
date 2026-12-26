@@ -1,0 +1,3 @@
+# Solo per costruire e provare: il programma non ha bisogno di nessun pacchetto.
+ziglang==0.17.1
+playwright==1.63.0

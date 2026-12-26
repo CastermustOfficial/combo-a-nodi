@@ -1,0 +1,62 @@
+name: Prove
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install -r strumenti/requisiti.txt
+      - name: Costruisce motore, script e archivio
+        run: python strumenti/costruisci.py --tutto
+      - name: Prove
+        run: python -m unittest discover -s prove -v
+      - run: python strumenti/impacchetta.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: combo-a-nodi-windows
+          path: costruzione/combo-a-nodi-windows.zip
+          if-no-files-found: error
+  windows:
+    needs: linux
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v8
+        with:
+          name: combo-a-nodi-windows
+          path: pacchetto
+      - name: Prende motore e archivio dal pacchetto pronto
+        shell: bash
+        run: |
+          python -m zipfile -e pacchetto/combo-a-nodi-windows.zip pacchetto
+          cp -r pacchetto/combo-a-nodi/bin pacchetto/combo-a-nodi/data .
+      - run: pip install -r strumenti/requisiti.txt
+      - name: Prove
+        run: python -m unittest discover -s prove -v
+  pubblica:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: combo-a-nodi-windows
+      - run: gh release create "$GITHUB_REF_NAME" combo-a-nodi-windows.zip --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

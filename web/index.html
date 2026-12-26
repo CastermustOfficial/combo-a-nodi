@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Combo a nodi</title>
+<style>
+:root{--mat:#15201c;--mat2:#1a2823;--panel:#1f2f29;--line:#31463e;--ink:#eceee4;--dim:#9fb0a6;--brass:#e3b850;--red:#ee6f56;--ok:#86cfa4;--f:"Bahnschrift","DIN Alternate","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{font:15px/1.4 var(--f);color:var(--ink);background:var(--mat);display:grid;grid-template:auto 1fr/320px 1fr;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 12px;cursor:pointer}
+button:hover{border-color:var(--dim)}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.go{background:var(--brass);border-color:var(--brass);color:#1d1a0c;font-weight:700;padding:7px 20px}
+input,select,textarea{background:var(--mat);border:1px solid var(--line);border-radius:6px;padding:7px 9px}
+img.c{display:block;border-radius:3px;background:#0d1512;aspect-ratio:168/246;object-fit:cover}
+/* lato mazzo */
+#side{grid-row:1/3;border-right:1px solid var(--line);background:var(--mat2);display:flex;flex-direction:column;min-height:0}
+#side header{padding:14px 14px 10px;display:grid;gap:8px;border-bottom:1px solid var(--line)}
+#side .row{display:flex;gap:6px}#side .row>*{flex:1;min-width:0}
+#deck{overflow:auto;padding:12px 14px 20px;flex:1}
+h2{font-size:14px;font-weight:600;margin:10px 0 8px;color:var(--dim)}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.t{position:relative;padding:0;border:0;background:none;border-radius:3px;line-height:0}
+.t img{width:100%}.t:hover img{outline:2px solid var(--brass)}
+.t b{position:absolute;right:2px;bottom:2px;background:#0d1512e6;border-radius:3px;padding:2px 5px;font-size:12px;line-height:1.2}
+.t.none img{opacity:.3}
+.t .rm{display:none;position:absolute;left:0;top:0;padding:1px 7px;line-height:1.3;font-size:15px;border-radius:3px;background:#0d1512}
+.edit .t .rm{display:block}
+#found{display:grid;gap:4px;margin-top:6px}#found button{display:flex;gap:8px;align-items:center;text-align:left;padding:4px 6px}#found img{width:30px}
+/* barra mano */
+#bar{display:flex;gap:16px;align-items:center;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--mat2);flex-wrap:wrap}
+#hand{display:flex;gap:6px}#hand button,#hand span{width:56px;height:82px;padding:0;border-radius:4px;overflow:hidden}
+#hand img{width:100%;height:100%}#hand span{border:1px dashed var(--line)}
+.acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#msg{color:var(--dim);min-width:170px}
+/* grafo */
+#stage{position:relative;overflow:hidden;background-color:var(--mat);background-image:radial-gradient(#2b3d36 1.2px,transparent 1.3px);touch-action:none;cursor:grab}
+#stage.drag{cursor:grabbing}#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#world svg{position:absolute;overflow:visible;pointer-events:none;left:0;top:0;width:1px;height:1px}
+.n{position:absolute;width:226px;background:var(--panel);border:1px solid var(--line);border-radius:9px;box-shadow:0 6px 18px #0006;user-select:none;cursor:default}
+.n.sel{border-color:var(--brass)}.n.alt{border-color:#7a4a3f}
+.n .h{display:flex;gap:7px;align-items:baseline;padding:7px 10px;border-bottom:1px solid var(--line);font-size:14px;cursor:move}
+.n .h i{font-style:normal;color:var(--brass);font-weight:700}.n.alt .h i{color:var(--red)}
+.n .b{display:grid;grid-template-columns:92px 1fr;gap:10px;padding:9px 10px;font-size:15.5px;line-height:1.22}
+.n .b img{width:92px}.n .b strong{font-weight:600;overflow-wrap:anywhere}
+.n .r{display:grid;grid-template-columns:26px 1fr;gap:7px;align-items:center;padding:0 10px 7px;font-size:13px;line-height:1.2}.n .r img{width:26px}
+.n .r span{color:var(--dim)}
+.n .k{border-top:1px solid var(--line);padding:7px 10px;display:grid;gap:5px;font-size:13px}
+.n .k button{display:grid;grid-template-columns:22px 1fr auto;gap:7px;align-items:center;text-align:left;padding:3px 7px 3px 3px;font-size:13px;background:var(--mat)}
+.n .k img{width:22px}.n .k .bad{color:var(--red);font-weight:700}.n .k .fine{color:var(--ok)}.n .k button.on{border-color:var(--red)}
+.end{width:330px}.end .p{padding:9px 12px}.end .p+.p{border-top:1px solid var(--line)}
+.end h3{font-size:13px;font-weight:600;color:var(--dim);margin:0 0 6px}.end .cs{display:flex;flex-wrap:wrap;gap:4px}.end .cs img{width:56px}.end .cs .dn{filter:brightness(.55)}
+.neg{width:226px;border-color:var(--red);background:#38231d}
+#tabs{position:absolute;left:14px;top:12px;display:flex;gap:6px;flex-wrap:wrap;z-index:3;max-width:calc(100% - 28px)}
+#tabs button[aria-pressed=true]{background:var(--ink);color:var(--mat);border-color:var(--ink)}
+#tabs small{font-size:13px;opacity:.8}
+#zoom{position:absolute;right:14px;bottom:14px;display:flex;gap:6px;z-index:3}
+#empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--dim);max-width:46ch;margin:auto;pointer-events:none}
+#empty b{color:var(--ink);font-size:21px;font-weight:600}
+#info{position:absolute;right:14px;top:60px;width:300px;max-height:calc(100% - 130px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:12px;z-index:4;font-size:14px}
+#info img{width:110px;float:left;margin:0 11px 6px 0}#info h3{margin:0 24px 3px 0;font-size:16px;line-height:1.2}#info .x{position:absolute;right:8px;top:8px;padding:1px 8px}
+#info p{margin:6px 0;color:var(--dim)}#info .w{clear:both;display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;border-top:1px solid var(--line);padding-top:9px;margin-top:9px}#info label{display:grid;gap:2px;font-size:13px}#info .w input{width:100%;padding:4px 7px}
+#info .w p{grid-column:1/3;margin:0}
+dialog{padding:16px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;width:min(480px,92vw)}dialog::backdrop{background:#0009}dialog{max-height:92vh}dialog.wide{width:min(1120px,94vw)}dialog textarea{width:100%;height:120px;margin:10px 0 0;display:block}
+#drop{border:2px dashed var(--line);border-radius:9px;padding:20px;text-align:center;color:var(--dim);margin-top:10px}#drop b{color:var(--ink);font-weight:600}#drop button{margin-top:10px}
+body.over #drop,body.over #stage{outline:3px solid var(--brass);outline-offset:-3px}
+#rev{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px;margin-top:12px}
+#rev .q{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:6px;border:1px solid var(--line);border-radius:7px;background:var(--mat);text-align:left;font-size:13px;line-height:1.2;align-content:start}
+#rev .q canvas,#rev .q img{width:100%;border-radius:3px;display:block}#rev .q span{grid-column:1/3}#rev .q.dub{border-color:var(--red);background:#38231d}#rev .q.off{opacity:.35}
+#pick{border:1px solid var(--brass);border-radius:9px;padding:12px;margin-top:12px}#pick{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:start}#pick canvas{width:120px;border-radius:4px}#pick .cs{display:flex;flex-wrap:wrap;gap:7px;margin:9px 0}#pick .cs button{padding:0;width:84px;line-height:1.15;font-size:12px;overflow:hidden}#pick .cs img{width:100%}#pick .cs span{display:block;padding:4px}
+#foot{display:flex;gap:8px;align-items:center;position:sticky;bottom:-16px;margin:12px -16px -16px;padding:12px 16px;background:var(--panel);border-top:1px solid var(--line)}#foot span{color:var(--dim);flex:1}#foot button{white-space:nowrap}
+[hidden]{display:none!important}
+</style></head><body>
+<aside id="side"><header>
+ <div class="row"><select id="decks" aria-label="Mazzo"></select></div>
+ <div class="row"><button id="imp">Importa</button><button id="edit" aria-pressed="false">Modifica</button><button id="save">Salva</button></div>
+ <div id="editbox" hidden><input id="dname" aria-label="Nome del mazzo" placeholder="Nome del mazzo" style="width:100%;margin-bottom:6px"><input id="q" aria-label="Cerca una carta da aggiungere" placeholder="Cerca una carta da aggiungere" style="width:100%"><div id="found"></div></div>
+</header><div id="deck"></div></aside>
+<div id="bar"><div id="hand" aria-label="La tua mano"></div>
+ <div class="acts"><button id="rnd">Mano a caso</button><button id="clr">Svuota</button>
+ <select id="depth" aria-label="Precisione"><option value="rapida">Rapida</option><option value="normale" selected>Normale</option><option value="accurata">Accurata</option></select>
+ <button class="go" id="go">Calcola</button><button id="stop" hidden>Annulla</button><span id="msg" role="status"></span></div></div>
+<main id="stage"><div id="tabs"></div><div id="world"><svg id="wires"></svg><div id="nodes"></div></div>
+ <div id="empty"><b>Scegli la mano iniziale</b><span>Clicca le carte del mazzo a sinistra, oppure usa “Mano a caso”, poi premi “Calcola”.</span></div>
+ <div id="info" hidden></div>
+ <div id="zoom"><button id="all" hidden>Mostra tutte le seconde strade</button><button id="fit">Adatta</button><button id="zo" aria-label="Riduci">−</button><button id="zi" aria-label="Ingrandisci">+</button></div></main>
+<dialog id="dlg" aria-labelledby="dt"><b id="dt" style="font-size:18px">Importa un mazzo</b>
+<div id="drop"><b>Trascina qui uno screenshot, un file .ydk o un elenco</b><br>oppure premi Ctrl+V per incollare<br><button id="pickfile">Scegli file</button><input type="file" id="file" accept=".ydk,.txt,image/*" multiple hidden></div>
+<textarea id="txt" aria-label="Elenco delle carte" placeholder="Oppure scrivi l’elenco, una carta per riga: 3 Drago Bianco Occhi Blu"></textarea>
+<div id="pick" hidden></div><div id="rev"></div>
+<div id="foot"><span id="miss" role="status"></span><button id="dclose">Annulla</button><button class="go" id="doimp">Usa questo mazzo</button></div></dialog>
+<script src="/riconosci.js"></script>
+<script>
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const api=async(u,b)=>{const r=await fetch(u,b?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)}:{});const j=await r.json();if(j&&j.error&&!u.startsWith("/api/job"))throw Error(j.error);return j};
+const C={};let deck={name:"",main:[],extra:[],weights:{}},hand=[],res=null,cur=0,open_=new Set(),job=null,editing=false,pos={},view={x:40,y:90,z:1};
+const nm=c=>C[c]?C[c].name:c,img=(c,x="")=>`<img class="c" ${x} src="/img/${c}.jpg" alt="${esc(nm(c))}" title="${esc(nm(c))}" draggable="false">`;
+const know=async ids=>{ids=[...new Set(ids)].filter(i=>!C[i]);if(ids.length)(await api("/api/info?ids="+ids)).forEach(c=>C[c.id]=c)};
+const cnt=a=>{const m=new Map;a.forEach(c=>m.set(c,(m.get(c)||0)+1));return[...m]};
+
+/* ---------- mazzo e mano ---------- */
+function drawDeck(){
+ const g=(a,x)=>`<div class="grid">${cnt(a).map(([c,n])=>{const l=n-(x?0:hand.filter(h=>h===c).length);return`<div class="t ${l<1?"none":""}"><button class="t" data-c="${c}" data-x="${x}" title="${esc(nm(c))}" aria-label="${esc(nm(c))}">${img(c)}<b>${l}</b></button><button class="rm" data-rm="${c}" data-x="${x}" aria-label="Togli ${esc(nm(c))}">−</button></div>`}).join("")}</div>`;
+ $("deck").innerHTML=`<h2>Main Deck, ${deck.main.length} carte</h2>${g(deck.main,"")}<h2>Extra Deck, ${deck.extra.length} carte</h2>${g(deck.extra,"1")}`;
+ $("deck").classList.toggle("edit",editing);
+ $("hand").innerHTML=hand.map((c,i)=>`<button data-i="${i}" title="Togli ${esc(nm(c))}">${img(c)}</button>`).join("")+"<span></span>".repeat(Math.max(0,5-hand.length));
+ $("go").disabled=!hand.length;
+}
+$("deck").onclick=e=>{const r=e.target.closest("[data-rm]");if(r){const a=r.dataset.x?deck.extra:deck.main;a.splice(a.indexOf(+r.dataset.rm),1);return drawDeck()}
+ const b=e.target.closest("[data-c]");if(!b)return;const c=+b.dataset.c;if(b.dataset.x||editing)return info(c);
+ if(hand.length<6&&hand.filter(h=>h===c).length<deck.main.filter(h=>h===c).length){hand.push(c);drawDeck()}};
+$("deck").oncontextmenu=e=>{const b=e.target.closest("[data-c]");if(b){e.preventDefault();info(+b.dataset.c)}};
+$("hand").onclick=e=>{const b=e.target.closest("[data-i]");if(b){hand.splice(+b.dataset.i,1);drawDeck()}};
+$("rnd").onclick=()=>{const d=deck.main.slice();hand=[];while(hand.length<5&&d.length)hand.push(d.splice(Math.random()*d.length|0,1)[0]);drawDeck()};
+$("clr").onclick=()=>{hand=[];drawDeck()};
+async function load(n){const d=await api("/api/deck?name="+encodeURIComponent(n));deck={weights:{},...d};hand=[];$("dname").value=deck.name;await know([...deck.main,...deck.extra]);drawDeck()}
+async function decks(sel){const l=await api("/api/decks");$("decks").innerHTML=l.map(n=>`<option>${esc(n)}</option>`).join("");if(l.length){$("decks").value=sel&&l.includes(sel)?sel:l[0];await load($("decks").value)}else drawDeck()}
+$("decks").onchange=e=>load(e.target.value);
+$("edit").onclick=()=>{editing=!editing;$("edit").setAttribute("aria-pressed",editing);$("edit").textContent=editing?"Fine":"Modifica";$("editbox").hidden=!editing;drawDeck()};
+$("save").onclick=async()=>{const r=await api("/api/save",{...deck,name:$("dname").value||deck.name||"Mazzo"});say("Mazzo salvato.");const h=hand;await decks(r.name);hand=h;drawDeck()};
+let qt;$("q").oninput=e=>{clearTimeout(qt);qt=setTimeout(async()=>{const l=await api("/api/cards?q="+encodeURIComponent(e.target.value));l.forEach(c=>C[c.id]=c);$("found").innerHTML=l.slice(0,8).map(c=>`<button data-add="${c.id}">${img(c.id)}${esc(c.name)}</button>`).join("")},220)};
+$("found").onclick=e=>{const b=e.target.closest("[data-add]");if(!b)return;const c=+b.dataset.add,a=C[c].extra?deck.extra:deck.main;if(a.filter(x=>x===c).length<3)a.push(c);else say("Ne hai già 3 copie.");drawDeck()};
+
+/* ---------- importazione: file, trascina, incolla ---------- */
+let arch=null,found=[],picking=-1,impName="",warned=false;
+const note=t=>$("miss").textContent=t;
+function openImport(){if(!$("dlg").open){found=[];picking=-1;impName="";warned=false;$("txt").value="";note("");drawRev();$("dlg").showModal()}}
+$("imp").onclick=openImport;$("dclose").onclick=()=>$("dlg").close();$("pickfile").onclick=()=>$("file").click();
+$("file").onchange=e=>{take([...e.target.files]);e.target.value=""};
+async function archive(){if(arch)return arch;const r=await fetch("/impronte.bin");if(!r.ok)throw Error("manca l’archivio delle illustrazioni");const a=Riconosci.leggiArchivio(await r.arrayBuffer());a.apprese=(await api("/api/learned")).filter(l=>l.v.length===a.d);return arch=a}
+async function take(files){if(!files.length)return;openImport();
+ for(const f of files){try{if(f.type.startsWith("image/"))await fromImage(f);else{$("txt").value+=($("txt").value?"\n":"")+await f.text();if(f.name)impName=f.name.replace(/\.\w+$/,"");note("Elenco pronto.")}}catch(x){note("Non riesco a leggere questo file: "+x.message)}}}
+async function fromImage(f){note("Cerco le carte…");const a=await archive(),bm=await createImageBitmap(f),cv=document.createElement("canvas");cv.width=bm.width;cv.height=bm.height;const g=cv.getContext("2d",{willReadFrequently:true});g.drawImage(bm,0,0);
+ const im=g.getImageData(0,0,cv.width,cv.height),bs=Riconosci.trovaCarte(im);if(!bs.length)return note("Non trovo carte in questa immagine. Ritagliala in modo che si veda solo il mazzo.");
+ const fresh=[];for(let i=0;i<bs.length;i++){const r=Riconosci.confronta(im,bs[i],a),c=document.createElement("canvas"),b=r.riquadro;c.width=120;c.height=175;c.getContext("2d").drawImage(cv,b.x,b.y,b.w,b.h,0,0,120,175);fresh.push({...r,c,id:r.candidati[0].id});if(i%6===5){note(`Riconosco le carte: ${i+1} di ${bs.length}`);await new Promise(q=>setTimeout(q))}}
+ await know(fresh.flatMap(x=>x.candidati.map(k=>k.id)));found.push(...fresh);warned=false;drawRev();summary()}
+function summary(){const n=found.filter(x=>!x.off).length,d=found.filter(x=>!x.off&&!x.sicura).length;note(n?`${n} carte riconosciute.`+(d?` ${d===1?"Una è":d+" sono"} da controllare: clicca quelle in rosso.`:" Tutte sicure.")+" Puoi aggiungere altre immagini.":"")}
+function drawRev(){$("dlg").classList.toggle("wide",found.length>0);$("txt").hidden=found.length>0;$("rev").innerHTML="";$("pick").hidden=picking<0;
+ found.map((x,i)=>[x,i]).sort((p,q)=>p[0].sicura-q[0].sicura||p[1]-q[1]).forEach(([x,i])=>{const b=document.createElement("button");b.className="q"+(x.sicura?"":" dub")+(x.off?" off":"");b.dataset.f=i;b.append(x.c);b.insertAdjacentHTML("beforeend",x.id?img(x.id)+`<span>${esc(nm(x.id))}</span>`:"");$("rev").append(b)});
+ if(picking<0)return;const x=found[picking];$("pick").innerHTML=`<span></span><div><b>Quale carta è?</b><div class="cs">${x.candidati.map(k=>`<button data-k="${k.id}">${img(k.id)}<span>${esc(nm(k.id))}</span></button>`).join("")}</div><div class="acts"><input id="pq" aria-label="Cerca per nome" placeholder="Cerca per nome"><button id="poff">${x.off?"Rimetti":"Non è una carta del mazzo"}</button></div><div class="cs" id="pf"></div></div>`;const big=document.createElement("canvas");big.width=x.c.width;big.height=x.c.height;big.getContext("2d").drawImage(x.c,0,0);$("pick").firstChild.replaceWith(big);
+ $("poff").onclick=()=>{x.off=!x.off;picking=-1;drawRev();summary()};let t;$("pq").oninput=e=>{clearTimeout(t);t=setTimeout(async()=>{const l=await api("/api/cards?q="+encodeURIComponent(e.target.value));l.forEach(c=>C[c.id]=c);if($("pf"))$("pf").innerHTML=l.slice(0,10).map(c=>`<button data-k="${c.id}">${img(c.id)}<span>${esc(c.name)}</span></button>`).join("")},220)}}
+$("rev").onclick=e=>{const b=e.target.closest("[data-f]");if(b){picking=+b.dataset.f;drawRev();$("pick").scrollIntoView({block:"nearest"})}};
+$("pick").onclick=e=>{const b=e.target.closest("[data-k]");if(!b)return;const x=found[picking],id=+b.dataset.k,same=found.filter(y=>y===x||!y.sicura&&y.candidati[0].id===x.candidati[0].id&&dot(y.impronta,x.impronta)>.9);
+ same.forEach(y=>{y.id=id;y.sicura=true;y.manual=y.candidati[0].id!==id||y.candidati[0].voto<.8});picking=-1;drawRev();summary()};
+const dot=(a,b)=>{let s=0;for(let i=0;i<a.length;i++)s+=a[i]*b[i];return s};
+$("doimp").onclick=async()=>{const dub=found.filter(x=>!x.off&&!x.sicura);
+ if(dub.length&&!warned){warned=true;return note(`${dub.length===1?"Una carta è":dub.length+" carte sono"} da controllare. Premi di nuovo per ${dub.length===1?"lasciarla":"lasciarle"} fuori dal mazzo.`)}dub.forEach(x=>x.off=true);
+ const r=await api("/api/import",{text:$("txt").value}),ids=found.filter(x=>!x.off).map(x=>x.id);await know([...ids,...r.main,...r.extra]);
+ const main=[...r.main,...ids.filter(i=>!C[i].extra)],extra=[...r.extra,...ids.filter(i=>C[i].extra)];if(!main.length&&!extra.length)return note(r.missing.length?"Non trovate: "+r.missing.join(", "):"Aggiungi prima un’immagine, un file o un elenco.");
+ const m=found.filter(x=>x.manual&&!x.off);if(m.length){const items=m.map(x=>({id:x.id,v:[...x.impronta]}));await api("/api/learn",{items});if(arch)items.forEach(i=>arch.apprese.push(i))}
+ deck={name:impName||"Mazzo importato",main,extra,weights:{}};$("dname").value=deck.name;hand=[];drawDeck();
+ if(r.missing.length){$("txt").value=r.missing.join("\n");found=[];drawRev();note("Mazzo importato, ma queste righe non le ho trovate: correggile e aggiungile da “Modifica”.")}else $("dlg").close();say(`Importate ${main.length} carte e ${extra.length} di Extra Deck. Premi “Salva” per tenerle.`)};
+addEventListener("paste",e=>{const d=e.clipboardData,fs=[...d.files];if(fs.length){e.preventDefault();return take(fs)}if(/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName))return;const t=d.getData("text");if(t.trim()){e.preventDefault();openImport();$("txt").value+=($("txt").value?"\n":"")+t;note("Elenco pronto.")}});
+addEventListener("dragover",e=>{if([...e.dataTransfer.types].includes("Files")){e.preventDefault();document.body.classList.add("over")}});
+addEventListener("dragleave",e=>{if(!e.relatedTarget)document.body.classList.remove("over")});
+addEventListener("drop",e=>{e.preventDefault();document.body.classList.remove("over");take([...e.dataTransfer.files])});
+const say=t=>$("msg").textContent=t;
+
+/* ---------- calcolo ---------- */
+$("go").onclick=async()=>{try{$("go").disabled=true;$("stop").hidden=false;say("Avvio il motore…");const r=await api("/api/solve",{hand,main:deck.main,extra:deck.extra,weights:deck.weights,depth:$("depth").value});job=r.id;poll(r.id)}catch(e){fine("Errore: "+e.message)}};
+$("stop").onclick=()=>api("/api/stop",{id:job});
+const fine=t=>{$("go").disabled=!hand.length;$("stop").hidden=true;say(t)};
+async function poll(id){if(id!==job)return;let j;try{j=await api("/api/job?id="+id)}catch(e){return fine("Il programma non risponde: controlla che la finestra nera sia aperta.")}
+ if(j.error)return fine(j.error);
+ if(j.result){res=j.result;Object.assign(C,res.cards);cur=0;fine(res.lines.length?`${res.nodes} sequenze provate in ${res.secs} s`:"Nessuna mossa trovata.");return show()}
+ const p=j.progress||{};say(p.stage==="rischi"?`Linea ${p.line} di ${p.lines}: provo le negazioni (${p.step} di ${p.steps})`:p.stage?`Passo ${p.step}, ${p.nodes} sequenze`:"Avvio il motore…");setTimeout(()=>poll(id),350)}
+
+/* ---------- grafo ---------- */
+const LOC={2:"dalla mano",16:"dal Cimitero",32:"da bandita"};
+function verb(s){const c=C[s.code]||{};if(s.type==="ns")return"Evochi Normalmente";if(s.type==="ss")return"Evochi Specialmente";
+ if(s.res.some(r=>r[0]==="spell"))return"Metti in zona Magie";
+ if(c.kind==="mostro"&&s.loc===8)return"Attivi dalla zona Magie";if(s.loc===4)return"Effetto sul Terreno";return LOC[s.loc]&&s.loc!==2||c.kind==="mostro"&&s.loc===2?"Attivi "+LOC[s.loc]:"Attivi"}
+const RES={hand:"prendi",ss:"evochi",gy:"al Cimitero",ban:"bandita",place:"posizioni dal Deck",back:"torna nel Deck",draw:"peschi (a caso)"};
+const stepNode=(s,i,alt,br)=>`<div class="h"><i>${i}</i><span>${verb(s)}${s.phase===512?" (End Phase)":""}</span></div><div class="b">${img(s.code)}<div><strong>${esc(nm(s.code))}</strong></div></div>`+
+ s.res.filter(r=>r[0]!=="spell").map(r=>`<div class="r">${img(r[1])}<div><span>${RES[r[0]]||r[0]}</span> ${esc(nm(r[1]))}</div></div>`).join("")+(br||"");
+const endNode=(e,alt)=>`<div class="h"><i>${alt?"Ti resta":"Campo finale"}</i><span>valore ${e.v}</span></div>`+[["Mostri",e.field],["Magie e Trappole",e.st],["Mano",e.hand.map(c=>[c,1])]].map(([t,a])=>`<div class="p"><h3>${t}${t==="Mano"?`, ${e.lp} LP`:""}</h3><div class="cs">${a.length?a.map(([c,p])=>img(c,p&5?"":'class="c dn"')).join(""):"nessuna"}</div></div>`).join("");
+const groups=(L,n)=>{const m=new Map;L.branches.filter(b=>b.at===n).forEach(b=>{const k=n+":"+b.card;m.set(k,b)});return[...m]};
+const loss=(L,b)=>Math.round((L.v-b.v)*10)/10;
+function show(){
+ $("empty").hidden=!!(res&&res.lines.length);$("tabs").innerHTML="";$("info").hidden=true;pos={};open_=new Set;
+ if(!res||!res.lines.length){$("nodes").innerHTML="";$("wires").innerHTML="";$("all").hidden=true;return}
+ const L=res.lines[cur];const w=L.branches.slice().sort((a,b)=>a.v-b.v)[0];if(w&&loss(L,w)>.5)open_.add(w.at+":"+w.card);
+ build();fit()}
+function build(){
+ const L=res.lines[cur];$("tabs").innerHTML=res.lines.map((l,i)=>`<button data-l="${i}" aria-pressed="${i===cur}">${i?"Linea "+(i+1):"Linea consigliata"} <small>campo ${l.v}, se negata ${Math.min(l.worst,l.v)}</small></button>`).join("");
+ $("all").hidden=!L.branches.length;$("all").textContent=open_.size>1?"Chiudi le seconde strade":"Mostra tutte le seconde strade";
+ let h="",W=[];const add=(id,cls,html)=>{h+=`<div class="n ${cls}" id="${id}">${html}</div>`};
+ L.steps.forEach((s,i)=>{const gs=groups(L,s.n);
+  const k=gs.length||s.risks[23434538]!==undefined?`<div class="k">${gs.map(([k,b])=>{const d=loss(L,b);return`<button data-b="${k}" class="${open_.has(k)?"on":""}" aria-expanded="${open_.has(k)}" title="Se usa ${esc(nm(b.card))}">${img(b.card)}<span>${esc(short(b.card))}</span><span class="${d>.5?"bad":"fine"}">${d>.5?"−"+d:"regge"}</span></button>`}).join("")}${s.risks[23434538]!==undefined&&i===firstMaxx(L)?`<span style="color:var(--dim)">Da qui può usare Maxx "C"</span>`:""}</div>`:"";
+  add("m"+i,"",stepNode(s,i+1,0,k==='<div class="k"></div>'?"":k));if(i)W.push(["m"+(i-1),"m"+i,"seq"]);
+  for(let j=i-1;j>=0;j--)if(L.steps[j].code!==s.code&&L.steps[j].res.some(r=>r[1]===s.code&&["hand","ss","place","draw"].includes(r[0]))){W.push(["m"+j,"m"+i,"src"]);break}});
+ add("mend","end",endNode(L));if(L.steps.length)W.push(["m"+(L.steps.length-1),"mend","seq"]);
+ const rows=[];L.steps.forEach(s=>groups(L,s.n).forEach(([k,b])=>{if(!open_.has(k))return;const id="b"+k.replace(":","_");rows.push([id,b]);
+  add(id+"n","neg",`<div class="h"><i>Ti nega</i><span>mossa ${b.at+1}</span></div><div class="b">${img(b.card)}<div><strong>${esc(nm(b.card))}</strong></div></div>`);W.push(["m"+b.at,id+"n","neg"]);let p=id+"n";
+  b.alt.steps.slice(b.at+1).forEach((s,i)=>{add(id+i,"alt",stepNode(s,b.at+2+i,1));W.push([p,id+i,"alt"]);p=id+i});add(id+"end","end alt",endNode(b.alt,1));W.push([p,id+"end","alt"])}));
+ $("nodes").innerHTML=h;
+ const G=62,NW=226;let x=0,hmax=0;const put=(id,X,Y)=>{const e=$(id);if(!pos[id])pos[id]=[X,Y];e.style.left=pos[id][0]+"px";e.style.top=pos[id][1]+"px";return e.offsetHeight};
+ L.steps.forEach((s,i)=>{hmax=Math.max(hmax,put("m"+i,x,0));x+=NW+G});hmax=Math.max(hmax,put("mend",x,0));
+ let y=hmax+70;rows.forEach(([id,b])=>{let X=(b.at)*(NW+G)+40,m=put(id+"n",X,y);X+=NW+G;b.alt.steps.slice(b.at+1).forEach((s,i)=>{m=Math.max(m,put(id+i,X,y));X+=NW+G});m=Math.max(m,put(id+"end",X,y));y+=m+44});
+ wires=W;draw()}
+let wires=[];
+const short=c=>({14558127:"Fioritura",94145021:"Droll",10045474:"Impermanenza",59438930:"Ghost Ogre"}[c]||nm(c));
+const firstMaxx=L=>L.steps.findIndex(s=>s.risks[23434538]!==undefined);
+function draw(){const col={seq:"#5d7268",src:"#e3b850",neg:"#ee6f56",alt:"#ee6f56"};
+ $("wires").innerHTML=wires.map(([a,b,t])=>{const A=$(a),B=$(b);if(!A||!B)return"";let x1=A.offsetLeft+A.offsetWidth,y1=A.offsetTop+17,x2=B.offsetLeft,y2=B.offsetTop+17,d;
+  if(t==="neg"){x1=A.offsetLeft+18;y1=A.offsetTop+A.offsetHeight;const m=Math.max(30,(y2-y1)/2);d=`M${x1} ${y1}C${x1} ${y1+m},${x2-40} ${y2},${x2} ${y2}`}
+  else if(t==="src"){x1=A.offsetLeft+A.offsetWidth-30;y1=A.offsetTop;x2=B.offsetLeft+30;y2=B.offsetTop;const u=Math.min(y1,y2)-26-Math.min(60,(x2-x1)/14);d=`M${x1} ${y1}C${x1} ${u},${x2} ${u},${x2} ${y2}`}
+  else{const m=Math.max(26,Math.abs(x2-x1)/2);d=`M${x1} ${y1}C${x1+m} ${y1},${x2-m} ${y2},${x2} ${y2}`}
+  return`<path d="${d}" fill="none" stroke="${col[t]}" stroke-width="${t==="seq"?2:2.5}" ${t==="alt"?'stroke-dasharray="7 5"':""}/><circle cx="${x2}" cy="${y2}" r="4" fill="${col[t]}"/>`}).join("")}
+const paint=()=>{$("world").style.transform=`translate(${view.x}px,${view.y}px) scale(${view.z})`;const s=26*view.z;$("stage").style.backgroundSize=s+"px "+s+"px";$("stage").style.backgroundPosition=view.x+"px "+view.y+"px"};
+function fit(){const N=[...document.querySelectorAll(".n")];if(!N.length)return;const R=Math.max(...N.map(e=>e.offsetLeft+e.offsetWidth)),B=Math.max(...N.map(e=>e.offsetTop+e.offsetHeight)),L=Math.min(...N.map(e=>e.offsetLeft)),T=Math.min(...N.map(e=>e.offsetTop))-60,S=$("stage").getBoundingClientRect();
+ view.z=Math.max(.32,Math.min(1.1,(S.width-50)/(R-L),(S.height-120)/(B-T)));view.x=25-L*view.z;view.y=62-T*view.z;paint()}
+const zoom=(f,cx,cy)=>{const S=$("stage").getBoundingClientRect();cx??=S.width/2;cy??=S.height/2;const z=Math.max(.2,Math.min(2.2,view.z*f));view.x=cx-(cx-view.x)*z/view.z;view.y=cy-(cy-view.y)*z/view.z;view.z=z;paint()};
+$("stage").addEventListener("wheel",e=>{if(e.target.closest("#info"))return;e.preventDefault();const S=$("stage").getBoundingClientRect();zoom(Math.exp(-e.deltaY*.0012),e.clientX-S.left,e.clientY-S.top)},{passive:false});
+$("zi").onclick=()=>zoom(1.25);$("zo").onclick=()=>zoom(.8);$("fit").onclick=fit;
+let dr=null;$("stage").onpointerdown=e=>{if(e.target.closest("button,#info,#tabs,#zoom"))return;const h=e.target.closest(".n");dr={x:e.clientX,y:e.clientY,n:h,o:h?pos[h.id].slice():[view.x,view.y],m:0,t:e.target};$("stage").setPointerCapture(e.pointerId);if(!h)$("stage").classList.add("drag")};
+$("stage").onpointermove=e=>{if(!dr)return;const dx=e.clientX-dr.x,dy=e.clientY-dr.y;if(Math.abs(dx)+Math.abs(dy)>4)dr.m=1;if(!dr.m)return;
+ if(dr.n){pos[dr.n.id]=[dr.o[0]+dx/view.z,dr.o[1]+dy/view.z];dr.n.style.left=pos[dr.n.id][0]+"px";dr.n.style.top=pos[dr.n.id][1]+"px";draw()}else{view.x=dr.o[0]+dx;view.y=dr.o[1]+dy;paint()}};
+$("stage").onpointerup=()=>{$("stage").classList.remove("drag");if(dr&&!dr.m&&dr.t.tagName==="IMG"){const c=+dr.t.src.match(/(\d+)\.jpg/)[1];info(c)}dr=null};
+$("stage").addEventListener("click",e=>{const b=e.target.closest("[data-b]"),l=e.target.closest("[data-l]");if(b){const k=b.dataset.b;open_.has(k)?open_.delete(k):open_.add(k);pos={};build()}if(l){cur=+l.dataset.l;show()}});
+$("all").onclick=()=>{const L=res.lines[cur],a=open_.size>1;open_=new Set(a?[]:L.branches.filter(b=>loss(L,b)>.5).map(b=>b.at+":"+b.card));pos={};build();fit()};
+async function info(c){await know([c]);const k=C[c];if(!k)return;const w=deck.weights[c]||k.weight;
+ $("info").innerHTML=`<button class="x" aria-label="Chiudi">×</button>${img(c)}<h3>${esc(k.name)}</h3><p>${k.kind==="mostro"?`Livello ${k.level}, ATK ${k.atk<0?"?":k.atk}, DEF ${k.def<0?"?":k.def}`:k.kind}</p><p>${esc(k.desc).replace(/\n/g,"<br>")}</p><div class="w"><p>Quanto vale per te questa carta. Cambia i numeri e ricalcola.</p>${["In campo","Scoperta tra le M/T","Posizionata","In mano"].map((t,i)=>`<label>${t}<input type="number" step=".5" data-w="${i}" value="${w[i]}"></label>`).join("")}</div>`;$("info").hidden=false;
+ $("info").querySelector(".x").onclick=()=>$("info").hidden=true;$("info").querySelectorAll("[data-w]").forEach(i=>i.onchange=()=>{const v=(deck.weights[c]||k.weight).slice();v[+i.dataset.w]=+i.value||0;deck.weights[c]=v})}
+addEventListener("resize",()=>res&&fit());paint();decks().catch(e=>say("Errore: "+e.message));
+</script></body></html>
