@@ -3,9 +3,10 @@ import { $, api, breve, di, esc, impara, img, memoria, percento, stato } from "/
 import { elenco } from "/mazzo.js";
 import "/grafo.js";
 import "/statistica.js";
+import "/gioca.js";
 
 function vai(v) {
-  for (const n of ["linee", "statistiche"]) $(n).hidden = n !== v;
+  for (const n of ["linee", "gioca", "statistiche"]) $(n).hidden = n !== v;
   document.querySelectorAll("[data-vista]").forEach(b => b.setAttribute("aria-pressed", b.dataset.vista === v)); $("info").hidden = true;
   document.dispatchEvent(new CustomEvent("vista", { detail: v }));
 }

@@ -78,3 +78,31 @@ Storico degli errori commessi. Non si cancella niente: si aggiunge in fondo.
 - **Come ce ne siamo accorti**: l'ha segnalato l'autore, che gioca Scudo per primo.
 - **Correzione**: di due ordini che portano allo stesso campo la ricerca ne teneva uno solo, scelto prima di provare le handtrap. Ora gli ordini diversi si provano davvero, e ogni perdita pesa quanto è probabile quella handtrap.
 - **Regola**: una scelta tra due linee si fa dopo averle provate, non con una stima fatta prima. Prova: `test_prima_la_mossa_che_spegne_droll`.
+
+## 12. Le carte al Cimitero non valevano niente
+
+- **Cosa è successo**: Cuore degli Occhi Blu restava in mano a fine turno. Dal Cimitero può rimuovere un mostro dell'avversario, ma per il programma scartarlo voleva solo dire perdere una carta. In più attivava prima Spaccatura Dimensionale, con cui Cuore sarebbe stato bandito.
+- **Come ce ne siamo accorti**: l'autore ha provato una mano del suo mazzo e ha segnalato che tenerlo in mano non ha senso.
+- **Correzione**: ogni carta ha un quinto valore, quello al Cimitero, stimato dagli effetti che funzionano mentre è già lì. Con Necrovalle attiva vale zero. Sulla stessa mano la linea ora scarta Cuore prima di Spaccatura.
+- **Regola**: una zona che il motore conosce e il punteggio ignora va dichiarata o contata. Prove: `Cimitero`.
+
+## 13. Il programma annullava le proprie carte
+
+- **Cosa è successo**: tra le linee proposte ce n'era una in cui L'Inarrestabile Exodia Incarnato annullava la Spaccatura Dimensionale appena attivata dallo stesso giocatore.
+- **Come ce ne siamo accorti**: rileggendo la seconda linea della mano dell'errore 12.
+- **Correzione**: in risposta a un proprio effetto le carte che annullano non vengono più proposte.
+- **Regola**: dopo una correzione si leggono tutte le linee, non solo quella consigliata. Prova: `test_non_annulla_le_proprie_carte`.
+
+## 14. Droll spariva quando la mossa dopo rispondeva alla ricerca
+
+- **Cosa è successo**: Verga del Mago aggiungeva Dark Magical Curtain, attivata subito dopo. Droll può rispondere in quel momento, ma nel grafo non compariva. Il programma guardava Droll soltanto a catena vuota, e lì la carta appena attivata aveva già aperto una nuova catena.
+- **Come ce ne siamo accorti**: l'autore ha chiesto se in quella linea l'avversario non potesse usare Droll.
+- **Correzione**: Droll è contata anche in catena, se arriva subito dopo la ricerca. La stessa domanda valeva per Future Silence, dove invece la risposta è no: era attivata in Draw Phase, e lì Droll non può rispondere. La pagina non lo diceva: ora la fase è scritta sulla mossa.
+- **Regola**: quando il motore offre una risposta e il programma la scarta, la ragione va scritta e provata. Prove: `test_droll_in_catena` e `test_droll_non_risponde_in_draw_phase`.
+
+## 15. Veiler e Impermanenza annullavano la copia sbagliata
+
+- **Cosa è successo**: con due Stratos sul Terreno, se l'avversario fermava il secondo il programma prendeva di mira il primo. L'effetto si risolveva lo stesso e l'interruzione sembrava innocua.
+- **Come ce ne siamo accorti**: rileggendo il codice per descrivere la modalità Gioca.
+- **Correzione**: il bersaglio è la copia che si è appena attivata, riconosciuta dalla sua zona e non solo dal nome.
+- **Regola**: una carta in gioco si indica con la zona, mai solo con il codice. Prova: `test_ferma_la_copia_giusta`.

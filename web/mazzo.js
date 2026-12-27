@@ -17,7 +17,7 @@ export function disegna() {
     const t = i - (posti - 1) / 2, stile = `style="--a:${t * 4}deg;--y:${Math.abs(t) * 2}px"`;
     return hand[i] ? `<button class="nuda" data-i="${i}" ${stile} title="Rimetti ${esc(nome(hand[i]))} nel mazzo">${img(hand[i])}</button>` : `<span ${stile}></span>`;
   }).join("");
-  $("go").disabled = !hand.length;
+  $("go").disabled = $("giocala").disabled = !hand.length;
   document.dispatchEvent(new Event("mazzo"));
 }
 
@@ -58,9 +58,9 @@ export async function dettagli(c) {
   await impara([c]); const k = C[c]; if (!k) return;
   const w = stato.deck.weights[c] || k.weight, segno = n => n < 0 ? "?" : n;
   $("info").innerHTML = `<button class="chiudi" aria-label="Chiudi">×</button>${img(c)}<h2>${esc(k.name)}</h2><p>${k.kind === "mostro" ? `Livello ${k.level}, ATK ${segno(k.atk)}, DEF ${segno(k.def)}` : k.kind[0].toUpperCase() + k.kind.slice(1)}</p><p>${esc(k.desc).replace(/\n/g, "<br>")}</p>
-    <fieldset><legend>Quanto vale per te. Cambia i numeri e ricalcola.</legend>${["Mostro in campo", "Scoperta tra le M/T", "Posizionata", "In mano"].map((t, i) => `<label>${t}<input type="number" step=".5" data-w="${i}" value="${w[i]}"></label>`).join("")}</fieldset>`;
+    <fieldset><legend>Quanto vale per te. Cambia i numeri e ricalcola.</legend>${["Mostro in campo", "Scoperta tra le M/T", "Posizionata", "In mano", "Al Cimitero"].map((t, i) => `<label>${t}<input type="number" step=".5" data-w="${i}" value="${w[i] ?? k.weight[i]}"></label>`).join("")}</fieldset>`;
   $("info").hidden = false; $("info").querySelector(".chiudi").onclick = () => $("info").hidden = true;
-  $("info").querySelectorAll("[data-w]").forEach(i => i.onchange = () => { const v = (stato.deck.weights[c] || k.weight).slice(); v[+i.dataset.w] = +i.value || 0; stato.deck.weights[c] = v });
+  $("info").querySelectorAll("[data-w]").forEach(i => i.onchange = () => { const v = k.weight.map((x, j) => (stato.deck.weights[c] || [])[j] ?? x); v[+i.dataset.w] = +i.value || 0; stato.deck.weights[c] = v });
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-info]"); if (b) dettagli(+b.dataset.info) });
 addEventListener("keydown", e => { if (e.key === "Escape" && !$("dlg").open) $("info").hidden = true });

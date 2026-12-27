@@ -6,11 +6,13 @@ let linea = 0, aperti = new Set, spostati = {}, vista = { x: 0, y: 0, z: 1 }, na
 
 const VERBI = { hand: "Prendi", ss: "Evochi", gy: "Al Cimitero", ban: "Bandita", place: "Posizioni dal Deck", back: "Torna nel Deck", draw: "Peschi" };
 const MOLTE = { hand: "Prendi", ss: "Evochi", gy: "Mandi al Cimitero", ban: "Bandisci", place: "Posizioni dal Deck", back: "Rimetti nel Deck", draw: "Peschi" };
-function verbo(s) {
+const FASE = { 1: "In Draw Phase, ", 2: "In Standby Phase, ", 512: "In End Phase, " };
+export function verbo(s) { const v = azione(s), f = s.type === "act" && FASE[s.phase]; return f ? f + v[0].toLowerCase() + v.slice(1) : v }
+function azione(s) {
   if (s.type === "ns") return "Evochi Normalmente";
   if (s.type === "ss") return "Evochi Specialmente";
   if (s.res.some(r => r[0] === "spell")) return "Metti tra le Magie";
-  if (s.loc === 4) return s.phase === 512 ? "Effetto in End Phase" : "Effetto sul Terreno";
+  if (s.loc === 4) return s.phase === 512 ? "effetto" : "Effetto sul Terreno";
   return { 2: "Attivi dalla mano", 16: "Attivi dal Cimitero", 32: "Attivi da bandita" }[s.loc] || "Attivi";
 }
 /* Che cosa ottiene una mossa. Le copie uguali stanno su una riga sola, e un mucchio di carte diventa una fila di miniature. */
@@ -33,13 +35,14 @@ function carta(s, i, L) {
     return `<button data-b="${k}" class="${regge ? "regge" : "perde"}" aria-expanded="${aperti.has(k)}">${img(b.card)}<span>${esc(breve(b.card))}<b>${regge ? "regge" : "−" + num(p)}</b></span></button>`;
   }).join("") : "";
   const maxx = L && s.risks[MAXX] !== undefined && !L.steps.slice(0, i).some(x => x.risks[MAXX] !== undefined) ? `<p class="che"><span>Da qui può usare Maxx "C"</span></p>` : "";
-  return `<div class="sopra">${sopra}</div>${bottoneCarta(s.code, "grande")}<div class="che"><span>${verbo(s)}</span><strong>${esc(nome(s.code))}</strong></div>${prese ? `<div class="prese">${prese}</div>` : ""}${caso}${rischi ? `<div class="rischi">${rischi}</div>` : ""}${maxx}`;
+  const risposta = L && s.hit ? `<p class="che"><strong class="colpita">${esc(breve(s.hit))} risponde</strong></p>` : "";
+  return `<div class="sopra">${sopra}</div>${bottoneCarta(s.code, "grande")}<div class="che"><span>${verbo(s)}</span><strong>${esc(nome(s.code))}</strong></div>${risposta}${prese ? `<div class="prese">${prese}</div>` : ""}${caso}${rischi ? `<div class="rischi">${rischi}</div>` : ""}${maxx}`;
 }
 function fine(e, ramo) {
   const fila = (a, classe) => a.length ? `<div class="fila ${classe}">${a.map(([c, p]) => bottoneCarta(c, p & 5 ? "" : "coperta")).join("")}</div>` : "";
   const gruppo = (titolo, righe) => righe && `<div>${righe}<span>${titolo}</span></div>`;
   return `<div class="quanto">${num(e.v)}</div><p>${ramo ? "è quello che ti resta, con" : e.chance ? "è il valore con questa pescata e" : "è il valore del campo finale, con"} ${e.lp} LP${e.chance ? `.<br><strong>In media vale ${num(e.chance.mean)}</strong>: su ${e.chance.n} pescate va da ${num(e.chance.min)} a ${num(e.chance.max)}` : ""}</p>${fila(e.field, "")}
-    <div class="gruppi">${gruppo("Magie e Trappole", fila(e.st, "magie"))}${gruppo("In mano", fila(e.hand.map(c => [c, 1]), "magie"))}</div>`;
+    <div class="gruppi">${gruppo("Magie e Trappole", fila(e.st, "magie"))}${gruppo("In mano", fila(e.hand.map(c => [c, 1]), "magie"))}${gruppo("Pronte al Cimitero", fila(e.alive.map(c => [c, 1]), "magie"))}</div>`;
 }
 
 /* ---------- nastro ---------- */
@@ -70,7 +73,7 @@ function costruisci() {
   const L = stato.res.lines[linea], q = Math.max(1, ...stato.res.lines.map(l => Math.max(l.v, ...l.steps.map(s => s.v))));
   $("tabs").innerHTML = stato.res.lines.map((l, i) => {
     const v = [l.start, ...l.steps.map(s => s.v), l.v], p = v.map((x, k) => [k / (v.length - 1) * 56, 15, Math.max(2, x / q * 28)]);
-    return `<button data-l="${i}" aria-pressed="${i === linea}"><svg viewBox="0 0 56 30" aria-hidden="true"><path d="${area(p)}" fill="${i === linea ? "currentColor" : "var(--lapis)"}"/></svg><strong>${i ? "Linea " + (i + 1) : "Linea consigliata"}</strong><small>vale ${num(media(l))}${l.chance ? " in media" : ""}, con handtrap ${num(l.expected)}</small></button>`;
+    return `<button data-l="${i}" aria-pressed="${i === linea}"><svg viewBox="0 0 56 30" aria-hidden="true"><path d="${area(p)}" fill="${i === linea ? "currentColor" : "var(--lapis)"}"/></svg><strong>${l.mia ? "La tua linea" + (l.mia > 1 ? " " + l.mia : "") : i ? "Linea " + (i + 1) : "Linea consigliata"}</strong><small>vale ${num(media(l))}${l.chance ? " in media" : ""}, con handtrap ${num(l.expected)}</small></button>`;
   }).join("");
   $("all").hidden = !L.branches.length; $("all").textContent = aperti.size > 1 ? "Chiudi le strade" : "Tutte le strade";
   let h = ""; nodi = {}; nastri = [];
@@ -129,13 +132,19 @@ function scorri() {
 }
 
 /* ---------- calcolo ---------- */
+export const firmaMano = () => JSON.stringify([stato.hand.slice().sort(), stato.deck.main, stato.deck.extra, stato.deck.weights]);
+/* Mette accanto alle linee del programma una linea giocata a mano. */
+export function aggiungi(e) {
+  if (!stato.res || stato.res.per !== firmaMano()) stato.res = { lines: [], per: firmaMano() };
+  e.mia = stato.res.lines.filter(l => l.mia).length + 1; stato.res.lines.push(e); linea = stato.res.lines.length - 1; mostra(true);
+}
 export async function trova() {
   $("go").disabled = true; $("stop").hidden = false; di("Avvio il motore…");
   try {
     const { deck, hand } = stato, r = await calcola("/api/solve", { hand, main: deck.main, extra: deck.extra, weights: deck.weights, depth: $("depth").value, usage: stato.attese }, p =>
       di(p.stage === "ordini" ? `Provo gli ordini di gioco: ${p.step} di ${p.steps}` : p.stage === "pescate" ? `Provo altre pescate: ${p.step} di ${p.steps}` : p.stage === "rischi" ? `Provo le interruzioni: ${p.step} di ${p.steps}` : p.stage ? `Passo ${p.step}, ${p.nodes.toLocaleString("it-IT")} sequenze provate` : "Avvio il motore…"));
     if (!r) return;
-    stato.res = r; linea = 0; di(r.lines.length ? `${r.nodes.toLocaleString("it-IT")} sequenze provate in ${num(r.secs)} secondi` : "Nessuna mossa trovata."); mostra(true);
+    r.per = firmaMano(); stato.res = r; linea = 0; di(r.lines.length ? `${r.nodes.toLocaleString("it-IT")} sequenze provate in ${num(r.secs)} secondi` : "Nessuna mossa trovata."); mostra(true); document.dispatchEvent(new Event("linee"));
   } catch (e) { di(e.message) }
   $("go").disabled = !stato.hand.length; $("stop").hidden = true;
 }

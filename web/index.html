@@ -13,6 +13,7 @@
   <div class="scelta"><label for="decks">Mazzo</label><select id="decks"></select></div>
   <nav aria-label="Viste">
     <button data-vista="linee" aria-pressed="true">Linee</button>
+    <button data-vista="gioca" aria-pressed="false">Gioca</button>
     <button data-vista="statistiche" aria-pressed="false">Statistiche</button>
   </nav>
   <button id="apriattese" class="lieve">Handtrap attese</button>
@@ -47,12 +48,13 @@
     <div id="hand" aria-label="La tua mano"></div>
     <div class="comandi">
       <div class="azioni"><button id="rnd">Pesca a caso</button><button id="clr" class="lieve">Svuota</button></div>
-      <div class="azioni"><select id="depth" aria-label="Precisione"><option value="rapida">Rapida</option><option value="normale" selected>Normale</option><option value="accurata">Accurata</option></select><button class="forte" id="go">Calcola</button><button id="stop" hidden>Annulla</button></div>
+      <div class="azioni"><select id="depth" aria-label="Precisione"><option value="rapida">Rapida</option><option value="normale" selected>Normale</option><option value="accurata">Accurata</option></select><button class="forte" id="go">Calcola</button><button id="stop" hidden>Annulla</button><button id="giocala">Gioca</button></div>
       <p id="msg" role="status"></p>
     </div>
   </div>
 </main>
 
+<main id="gioca" hidden></main>
 <main id="statistiche" hidden></main>
 <aside id="info" hidden aria-label="Dettagli della carta"></aside>
 

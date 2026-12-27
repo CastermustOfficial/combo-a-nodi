@@ -5,13 +5,23 @@ import hashlib, math, multiprocessing, os, pickle, random, re, tempfile, time
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from engine import (ASH, DROLL, GRAVE, HAND, IMPERM, MAXX, MZONE, NIBIRU, OGRE, REMOVED, SZONE, T_CONT, T_FIELD, T_MONSTER, T_QUICK,
-                    T_TRAP, VEILER, Duel, ctype, row, text)
+                    T_TRAP, VEILER, Duel, cards_resp, ctype, i32, row, text)
 
 HANDTRAPS = {ASH, DROLL, VEILER, IMPERM, OGRE, MAXX, NIBIRU, 73642296, 52038441, 42141493, 84192580, 87126721, 24508238}
 FLOOD = re.compile(r"is banished instead|cannot be banished|(opponent|neither player|both players|players?) (can ?not|can only)|negate any card effect", re.I)
 
+# Effetti che funzionano mentre la carta è già al Cimitero: non quelli che partono quando ci arriva. Se riguardano l'avversario sono un'interruzione.
+FROM_GRAVE = re.compile(r"this card (is )?(in|from) (your|the) (GY|Graveyard)", re.I)
+ON_OPPONENT = re.compile(r"during (your opponent's|either player's) turn|quick effect|your opponent (normal|special|activates|adds|declares|attacks)|from your opponent's extra deck", re.I)
+def grave_weight(tx):
+    ss = [s for s in re.split(r"(?<=[.●])\s", tx) if FROM_GRAVE.search(s)]
+    return 0 if not ss else 2.5 if any(ON_OPPONENT.search(s) for s in ss) else .9
+
 def default_weight(code):
-    """Valore di una carta: (in campo, scoperta M/T, posizionata, in mano). Stima dal testo, modificabile dall'utente."""
+    """Valore di una carta: [in campo, scoperta M/T, posizionata, in mano, al Cimitero]. Stima dal testo, modificabile dall'utente."""
+    return board_weight(code) + [grave_weight(text(code))]
+
+def board_weight(code):
     t, tx, r = ctype(code), text(code), row(code)
     neg = "negate" in tx
     if t & T_MONSTER:
@@ -39,8 +49,10 @@ def setup(path):
 def weight(code):
     w = G["weights"].get(code)
     if w is None: w = G["weights"][code] = default_weight(code)
+    elif len(w) < 5: w = G["weights"][code] = [*w, *default_weight(code)[len(w):]]      # mazzi salvati prima che il Cimitero contasse
     return w
 
+NECROVALLEY = 47355498
 def value(d):
     s = d.snapshot(); v = 0.0
     for c, p in s[MZONE]: v += weight(c)[0] * (1 if p & 5 else .3)
@@ -51,6 +63,9 @@ def value(d):
     seen = set()
     for c, p in s[HAND]:
         v += weight(c)[3] * (.4 if c in seen else 1); seen.add(c)
+    if NECROVALLEY not in up:      # Necrovalle spegne gli effetti dal Cimitero
+        seen = set()
+        for c, _ in s[GRAVE]: v += weight(c)[4] * (.4 if c in seen else 1); seen.add(c)
     v += (d.lp - 8000) / 1000 * .4
     if d.win: v += 1000
     return v, s
@@ -66,13 +81,15 @@ def closing(opts):
     sets = [o for o in opts if o[0][0] == "sset" and ctype(o[0][1]) & (T_TRAP | T_QUICK)]
     return max(sets, key=lambda o: weight(o[0][1])[2]) if sets else opts[-1]
 
+NEGATE = re.compile(r"negate (that|the) (activation|effect)", re.I)
 def options(d, kind, opts):
     """Toglie doppioni e scelte inutili; le carte da posizionare si mettono da sole a fine turno."""
     if kind == "idle":
         if d.ending: return [closing(opts)]
         opts = [o for o in opts if o[0][0] != "sset" and not (o[0][0] == "act" and o[0][1] in HANDTRAPS)]
     elif kind == "chain":
-        opts = [o for o in opts if not (o[0][0] == "chain" and o[0][1] in HANDTRAPS)] or opts
+        mine = d.chain and d.chain[-1] is not None      # l'ultimo effetto della catena è mio: non lo annullo da solo
+        opts = [o for o in opts if not (o[0][0] == "chain" and (o[0][1] in HANDTRAPS or mine and NEGATE.search(text(o[0][1]))))] or opts
     out, seen = [], set()
     for o in opts:
         if o[0] not in seen: seen.add(o[0]); out.append(o)
@@ -86,23 +103,47 @@ def resume(d, path, log=None):
         r = d.advance()
         if r is None: return None
         if log is not None and r[0] == "idle" and not d.ending: log.append((len(d.steps), value(d)[0]))
-        opts = options(d, *r)
+        opts = by_hand(d, *r) if d.by_hand() else options(d, *r)
         if r[0] == "idle" and len(opts) > 1: d.marks.append((len(d.keys), len(d.steps)))
         if len(opts) == 1: ch = opts[0]
         elif i == len(path): return r[0], opts, r[1]
+        elif isinstance(path[i], list):      # carte scelte a mano, per posizione
+            if r[0] != "pick" or any(not 0 <= j < len(opts) for j in path[i]): raise RuntimeError("linea non ripetibile")
+            ch = picked(opts, path[i]); d.k += 1; d.path.append(path[i]); d.keys.append(ch[0]); i += 1
         else:
             j = path[i] if isinstance(path[i], int) else next((n for n, o in enumerate(opts) if o[0] == path[i]), len(opts))
             if j >= len(opts): raise RuntimeError("linea non ripetibile")
             ch = opts[j]; i += 1; d.k += 1; d.path.append(j); d.keys.append(ch[0])
         answer(d, ch, r[1])
 
+# ---------- a mano ----------
+# Nella modalità Gioca le prime d.free scelte le fa una persona: vede tutte le possibilità, e se d.ask è vero decide anche per l'avversario.
+def picked(opts, ix): return ("sel",) + tuple(opts[j][0][1:3] for j in ix), cards_resp(ix) if ix else i32(-1)
+
+def by_hand(d, kind, opts):
+    if kind == "idle" and d.ending: return [closing(opts)]
+    if kind == "pick" and d.limits[0] == len(opts): return [picked(opts, list(range(len(opts))))]      # vanno prese tutte: non c'è scelta
+    if kind == "pick" and len(opts) == 1: return opts * 2      # una carta sola, ma si può anche non prenderla
+    return opts
+
 def answer(d, ch, raw):
+    if ch[0][0] == "trap": d.use_trap(ch[0][1])
     if ch[0][0] == "end": d.ending = True; ch = closing(raw)
     d.choice = ch[0] if ch[0][0] == "sel" else (); d.respond(ch[1])
 
+def duel(seed=None, interrupt=None):
+    """seed può essere (seme, scelte fatte a mano, se chiede anche per l'avversario)."""
+    s, free, ask = seed if isinstance(seed, (tuple, list)) else (seed, 0, False)
+    d = Duel(G["hand"], G["deck"], G["extra"], G["seed"] if s is None else s, interrupt); d.free, d.ask = free, ask
+    return d
+
+def upto(seed, k):
+    """Lo stesso seme, ma con al massimo k scelte fatte a mano: dopo un'interruzione continua il programma."""
+    return (seed[0], min(seed[1], k), seed[2]) if isinstance(seed, (tuple, list)) else seed
+
 def play(prefix, interrupt=None, seed=None):
     """Un duello portato fino a dove arrivano le scelte. Il seme decide come è mescolato il mazzo."""
-    d = Duel(G["hand"], G["deck"], G["extra"], G["seed"] if seed is None else seed, interrupt)
+    d = duel(seed, interrupt)
     try: return d, resume(d, prefix)
     except RuntimeError: d.close(); raise
 
@@ -114,7 +155,7 @@ def sig(d, pend, s):
 def pack(d, prefix):
     v, s = value(d)
     return {"v": round(v, 2), "x": round(v - exposure(d), 3), "prefix": prefix, "steps": d.steps, "lp": d.lp, "win": d.win, "used": d.used,
-            "field": s[MZONE], "st": s[SZONE], "hand": [c for c, _ in s[HAND]], "gy": [c for c, _ in s[GRAVE]], "ban": [c for c, _ in s[REMOVED]]}
+            "field": s[MZONE], "st": s[SZONE], "hand": [c for c, _ in s[HAND]], "gy": [c for c, _ in s[GRAVE]], "alive": [] if any(c == NECROVALLEY and p & 5 for c, p in s[SZONE]) else sorted({c for c, _ in s[GRAVE] if weight(c)[4] > 0}), "ban": [c for c, _ in s[REMOVED]]}
 
 def expand(task):
     """Da una scelta fino alla prossima decisione di Main Phase (o a fine turno).
@@ -166,7 +207,7 @@ def beam(pool, root=(), interrupt=None, width=20, cap=12, budget=6000, depth=30,
 
 def trace(prefix, interrupt=None, seed=None):
     """Rigioca una linea e scrive su ogni mossa il valore del campo subito dopo."""
-    seed = G["seed"] if seed is None else seed; d = Duel(G["hand"], G["deck"], G["extra"], seed, interrupt); log = []
+    seed = G["seed"] if seed is None else seed; d = duel(seed, interrupt); log = []
     try:
         if resume(d, prefix, log) is not None: raise RuntimeError("linea incompleta")
         r = pack(d, list(prefix))
@@ -253,7 +294,7 @@ def branches(pool, lines, width, budget, tick=lambda i, n, m: None, known=None):
     for e in lines:
         e["branches"] = []
         for n, c, k in risks(e): todo.append((e, n, c, e["prefix"][:k]))
-    job = lambda i: (path, todo[i][3], todo[i][1], todo[i][2], todo[i][0]["seed"])
+    job = lambda i: (path, todo[i][3], todo[i][1], todo[i][2], upto(todo[i][0]["seed"], len(todo[i][3])))
     roots = list(pool.map(root_state, map(job, range(len(todo))))); nodes = len(todo); found = {} if known is None else known; first = {}; old = set(found)
     for i, g in enumerate(roots):
         if g is not None and g not in old: first.setdefault(g, i)

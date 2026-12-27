@@ -48,4 +48,11 @@ class Caso(unittest.TestCase):
                 for s in e["steps"]: viste.setdefault(s["code"], set()).add("luck" in s)
         self.assertEqual(viste[EMERGENZA], {False}); self.assertEqual(viste[c("Pot of Duality")], {True})
 
+class Finestre(unittest.TestCase):
+    """Droll può rispondere anche a quello che il giocatore attiva subito dopo aver preso una carta."""
+    MAZZO = {"main": [c(n) for n in ("Dark Magical Curtain", "Dark Magician Girl", "Soul Servant", "Dark Magician Girl the Magician's Apprentice", "Dark Magician")], "extra": [], "weights": {}}
+    def test_droll_in_catena(self):
+        with S.config_file(configura(["Magician's Rod"], self.MAZZO)): s = [s for e in S.beam(S.Here, width=8, budget=600)[0] for s in e["steps"] if s["code"] == c("Dark Magical Curtain")]
+        self.assertTrue(s); self.assertTrue(all(E.DROLL in x["risks"] for x in s))
+
 if __name__ == "__main__": unittest.main()

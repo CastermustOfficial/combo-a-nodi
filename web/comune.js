@@ -45,6 +45,6 @@ export async function calcola(via, corpo, avanza) {
 export const ferma = () => stato.job && api("/api/stop", { id: stato.job });
 
 /* Nomi brevi delle carte che interrompono. */
-const BREVI = { 14558127: "Fioritura", 94145021: "Droll", 10045474: "Impermanenza", 59438930: "Ghost Ogre", 27204311: "Nibiru", 23434538: 'Maxx "C"' };
+const BREVI = { 14558127: "Fioritura", 94145021: "Droll", 10045474: "Impermanenza", 59438930: "Ghost Ogre", 27204311: "Nibiru", 97268402: "Veiler", 23434538: 'Maxx "C"' };
 export const breve = c => BREVI[c] || nome(c);
 export const MAXX = 23434538, NIBIRU = 27204311;

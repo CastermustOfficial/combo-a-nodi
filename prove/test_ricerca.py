@@ -135,7 +135,8 @@ class Ordine(unittest.TestCase):
 
     def test_prima_la_mossa_che_spegne_droll(self):
         e = S.solve(configura(self.MANO, self.MAZZO))["lines"][0]; self.assertEqual(e["steps"][0]["code"], self.SCUDO)
-        droll = [b["v"] for b in e["branches"] if b["card"] == E.DROLL]; self.assertTrue(droll); self.assertGreater(min(droll), e["v"] - .5)
+        droll = [b["alt"] for b in e["branches"] if b["card"] == E.DROLL]; self.assertTrue(droll)
+        for x in droll: self.assertIn(c("The Unstoppable Exodia Incarnate"), [k for k, _ in x["field"]])      # Exodia arriva lo stesso
 
     def test_tutti_gli_ordini_danno_una_linea_vera(self):
         with S.config_file(configura(self.MANO, self.MAZZO)) as path:
@@ -147,6 +148,33 @@ class Ordine(unittest.TestCase):
         """A zero non si prova; senza nessuna handtrap la linea vale quanto il suo campo."""
         r = S.solve(configura(self.MANO, self.MAZZO, usage={E.ASH: 1, E.DROLL: 0})); self.assertEqual({b["card"] for e in r["lines"] for b in e["branches"]}, {E.ASH})
         for e in S.solve(configura(self.MANO, self.MAZZO, usage={}))["lines"]: self.assertEqual((e["branches"], e["expected"]), ([], e["v"]))
+
+class Cimitero(unittest.TestCase):
+    """Una carta che dal Cimitero ferma l'avversario vale più lì che in mano, e va scartata prima di Spaccatura, che la farebbe bandire."""
+    CUORE, SPACCATURA = c("Heart of the Blue-Eyes"), c("Dimensional Fissure")
+
+    def test_valore_al_cimitero(self):
+        """Contano gli effetti che funzionano da lì, non quelli che partono quando la carta ci arriva."""
+        for nome, atteso in (("Heart of the Blue-Eyes", 2.5), ("Skill Prisoner", 2.5), ("Galaxy Cyclone", .9), ("Eldlich the Golden Lord", .9), ("Elemental HERO Shadow Mist", 0), ("Elemental HERO Liquid Soldier", 0), ("Mask Change", 0)):
+            with self.subTest(nome): self.assertEqual(S.default_weight(c(nome))[4], atteso)
+
+    def test_cuore_prima_di_spaccatura(self):
+        e = S.solve(configura(["Dimensional Fissure", "Shield of the Millennium Dynasty", "Millennium Ankh", "Heart of the Blue-Eyes"], Ordine.MAZZO))["lines"][0]
+        mosse = [s["code"] for s in e["steps"]]; self.assertLess(mosse.index(self.CUORE), mosse.index(self.SPACCATURA)); self.assertIn(self.CUORE, e["gy"]); self.assertEqual(e["alive"], [self.CUORE])
+
+    def test_necrovalle_spegne_il_cimitero(self):
+        with S.config_file(configura(["Necrovalley", "Heart of the Blue-Eyes"], {"main": [c("Millennium Ankh")] + [c("Elemental HERO Neos")] * 5, "extra": [], "weights": {}})): tutte = S.beam(S.Here, width=8, budget=600)[0]
+        scartato = [e for e in tutte if self.CUORE in e["gy"]]; attiva = lambda e: c("Necrovalley") in [k for k, _ in e["st"]]
+        self.assertEqual({attiva(e): e["alive"] for e in scartato}, {True: [], False: [self.CUORE]})
+        self.assertGreater(next(e["v"] for e in scartato if not attiva(e)) + S.default_weight(c("Necrovalley"))[1] - S.default_weight(c("Necrovalley"))[3], next(e["v"] for e in scartato if attiva(e)) + 2)
+
+    def test_pesi_salvati_senza_cimitero(self):
+        """I mazzi salvati prima avevano quattro numeri per carta: il quinto si completa da solo."""
+        with S.config_file(configura([], {"main": [], "extra": [], "weights": {self.CUORE: [1, 2, 3, 4]}})) as path: S.setup(path); self.assertEqual(S.weight(self.CUORE), [1, 2, 3, 4, 2.5])
+
+    def test_non_annulla_le_proprie_carte(self):
+        """Exodia può annullare un'attivazione, ma non la propria Spaccatura."""
+        for e in S.solve(configura(["Dimensional Fissure", "Millennium Ankh"], Ordine.MAZZO))["lines"]: self.assertFalse(any(s.get("negated") for s in e["steps"]))
 
 class Mazzo(unittest.TestCase):
     def test_misura(self): self.assertEqual((len(ESEMPIO["main"]), len(ESEMPIO["extra"])), (40, 15))

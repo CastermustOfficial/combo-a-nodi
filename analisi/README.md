@@ -29,6 +29,25 @@ Scudo per primo costa 0,8 punti e rende inutile Droll, perché quando può entra
 
 **Un esempio di seconda strada.** Mazzo di esempio, mano con E - Emergenza, Rinforzi dell'Esercito, Soldato Liquido, Polimerizzazione e Giudizio Solenne: se Fioritura ferma E - Emergenza, la ricerca passa a Rinforzi dell'Esercito e il campo scende solo da 13,3 a 13,0.
 
+## Le carte al Cimitero
+
+Alcune carte servono mentre sono già al Cimitero. Il quinto valore di ogni carta si ricava dal testo:
+
+- **2,5** se un suo effetto funziona dal Cimitero e riguarda l'avversario: vale come una handtrap in mano;
+- **0,9** se funziona dal Cimitero ma non riguarda l'avversario;
+- **0** negli altri casi. Gli effetti che partono quando la carta arriva al Cimitero non contano: hanno già fatto il loro lavoro.
+
+Con Necrovalle scoperta il Cimitero vale zero.
+
+**Un esempio.** Mano con Cuore degli Occhi Blu, Spaccatura Dimensionale, Scudo della Dinastia del Millennio, Ankh del Millennio e Il Drago Alato di Ra - Modalità Sfera. Prima Cuore restava in mano e il campo valeva 21,5. Ora la linea scarta Cuore, che va al Cimitero e prende un secondo Ankh, e solo dopo attiva Spaccatura: 23,7. Se Fioritura ferma Cuore non viene aggiunta nessuna carta, quindi Droll non può rispondere, e da Spaccatura in poi non può più entrare: restano 23,4.
+
+## La modalità Gioca
+
+1. **Niente in memoria.** Ogni richiesta porta con sé tutte le scelte fatte, e il duello viene rigiocato dall'inizio. Così annullare una mossa vuol dire mandarne una in meno, e non può restare niente di sbagliato in sospeso. In 160 partite a caso su quattro mazzi la risposta più lenta è arrivata in 22 millisecondi.
+2. **Tutte le scelte.** La ricerca salta le scelte che portano allo stesso risultato; chi gioca le vede tutte, comprese le posizioni e i mostri posizionati coperti. Restano automatici la zona del Terreno e il nome da dichiarare, quando un effetto lo chiede.
+3. **L'avversario.** Con "Decido io" la partita si ferma soltanto quando il motore gli offre una handtrap in risposta a una carta di chi gioca. Impermanenza ed Effect Veiler prendono di mira quella carta.
+4. **Il confronto è alla pari.** La linea giocata a mano passa dalle stesse funzioni che valutano e mettono alla prova quelle del programma.
+
 ## Le pescate
 
 Il motore non mescola il mazzo da solo: lo fa il programma prima di cominciare, con un seme fisso, così la stessa mano dà sempre lo stesso risultato.
@@ -63,7 +82,7 @@ Il programma conta le Evocazioni Normali e Speciali del turno, come fa la carta.
 - **Margine delle quote**: intervallo di Wilson al 95%, che resta valido anche con poche mani e quote vicine a 0 o a 100.
 - **Confronto**: ogni posto del mazzo riceve un numero a caso che dipende solo dal posto e dalla mano. Due versioni pescano quindi le stesse carte, tranne quelle cambiate, e il caso pesa molto meno. Il margine è 1,96 volte l'errore standard delle differenze mano per mano.
 
-**Misura** del 27/12/2026. 100 mani del mazzo di esempio, precisione rapida: 70 fanno campo, 30 sono brick, 6 reggono la peggiore interruzione. Campo medio 12,3, che scende a 8,2. Con un solo processo servono circa 9 minuti: provare gli ordini e le pescate ha raddoppiato il lavoro per ogni mano.
+**Misura** del 27/12/2026. 100 mani del mazzo di esempio, precisione rapida: 70 fanno campo, 30 sono brick, 6 reggono la peggiore interruzione. Campo medio 12,3, che scende a 8,2. Con un solo processo sono serviti 744 secondi. Nelle prime 12 mani contare Droll anche in catena ha allungato il calcolo del 15% rispetto alla versione 0.3.0, senza cambiare nessun campo.
 
 ## Come riconosce le carte in uno screenshot
 

@@ -15,7 +15,7 @@ T_EXTRA = 0x40 | 0x2000 | 0x800000 | 0x4000000
 # carte che l'avversario "ha in mano": il motore dice da solo quando può usarle
 ASH, DROLL, VEILER, IMPERM, OGRE, MAXX, NIBIRU = 14558127, 94145021, 97268402, 10045474, 59438930, 23434538, 27204311
 OPP_HAND = [ASH, DROLL, VEILER, IMPERM, OGRE, MAXX, NIBIRU]
-AFTER = {DROLL, NIBIRU}          # si usano dopo la risoluzione, non in catena
+AFTER = {DROLL, NIBIRU}          # si usano dopo la risoluzione; Droll anche in risposta a quello che il giocatore attiva subito dopo
 ON_FIELD_ONLY = {VEILER, IMPERM}  # contano solo se l'effetto parte da un mostro sul Terreno
 
 class CardData(C.Structure):
@@ -147,6 +147,7 @@ class Duel:
         self.ending, self.phase = False, 0
         self.choice = ()                  # l'ultima scelta del giocatore
         self.picked = False               # nell'effetto in corso il giocatore ha già scelto delle carte
+        self.free, self.ask, self.spe, self.limits, self.hint, self.where = 0, False, 0, (0, 0), 0, None      # vedi "a mano" in search.py
         self.path, self.keys, self.marks = [], [], []     # scelte fatte: posizione, contenuto, e dove comincia ogni mossa
 
     def close(self):
@@ -165,6 +166,9 @@ class Duel:
             if self.done: break
             if pend is not None:
                 if pend[0] == 1:
+                    if self.ask and self.by_hand():
+                        o = [(("trap", c), o[1]) for s, c, o in self._offered(pend[1], pend[2]) if c != MAXX]
+                        if o: return "opp", o + [(("pass",), next(o[1] for o in pend[2] if o[0][0] == "pass"))]
                     self.respond(self._opponent(pend[1], pend[2])); continue
                 return pend[1], pend[2]
             if st == 0: self.done = True
@@ -173,23 +177,31 @@ class Duel:
     def respond(self, data): lib.OCG_DuelSetResponse(self.d, data, len(data))
 
     # ---------- avversario ----------
+    def by_hand(self): return self.k < self.free
+
+    def _offered(self, kind, opts):
+        """Le handtrap che l'avversario può usare adesso, con la mossa a cui rispondono. Le segna tra i rischi di quella mossa."""
+        out = []; inchain = bool(self.chain) and self.chain[-1] is not None
+        if kind != "chain" or not self.steps: return out
+        s = self.steps[self.chain[-1]] if inchain else self.steps[-1]
+        for o in opts:
+            if o[0][0] != "chain": continue
+            c = o[0][1]
+            if c in AFTER:
+                if self.chain and not (inchain and c == DROLL): continue
+            elif not inchain: continue
+            if c in ON_FIELD_ONLY and not (s["loc"] == MZONE and s["type"] == "act"): continue
+            s["risks"].setdefault(c, self.k); out.append((s, c, o))
+        return out
+
+    def use_trap(self, code):
+        s = self.steps[self.chain[-1]] if self.chain and self.chain[-1] is not None else self.steps[-1]
+        self.used = True; s["hit"] = code
+
     def _opponent(self, kind, opts):
         if kind == "chain":
-            n = len(self.steps) - 1
-            inchain = bool(self.chain) and self.chain[-1] is not None
-            if n >= 0:
-                s = self.steps[self.chain[-1]] if inchain else self.steps[n]
-                for o in opts:
-                    if o[0][0] != "chain": continue
-                    c = o[0][1]
-                    if c in AFTER:
-                        if self.chain: continue
-                    elif not inchain: continue
-                    if c in ON_FIELD_ONLY and not (s["loc"] == MZONE and s["type"] == "act"): continue
-                    if c not in s["risks"]: s["risks"][c] = self.k
-                    if self.interrupt and not self.used and self.interrupt == (s["n"], c):
-                        self.used = True; s["hit"] = c
-                        return o[1]
+            for s, c, o in self._offered(kind, opts):
+                if self.interrupt and not self.used and self.interrupt == (s["n"], c): self.use_trap(c); return o[1]
             for o in opts:
                 if o[0][0] == "pass": return o[1]
             return opts[0][1]
@@ -223,6 +235,9 @@ class Duel:
             if p != 0: self.done = True
             return None
         if t == 41: self.phase = r.u16(); return None
+        if t == 2:
+            if r.u8() == 3 and r.u8() == 0: self.hint = r.u64()      # che cosa si sta scegliendo
+            return None
         if t == 5:
             if r.u8() == 0 and self.turn: self.win = self.done = True
             return None
@@ -230,7 +245,9 @@ class Duel:
         if t == 70:
             code = r.u32(); loc = r.loc(); r.u8(); tl = r.u8(); r.u32(); desc = r.u64()
             self.picked = False
-            self.chain.append(self._step("act", code, tl, desc) if loc[0] == 0 else None); return None
+            self.chain.append(self._step("act", code, tl, desc) if loc[0] == 0 else None)
+            if loc[0] == 0: self.where = (code, loc[2], 0)      # quale copia: è il bersaglio di Impermanenza e Veiler
+            return None
         if t == 72:
             i = r.u8() - 1; self.picked = False
             self.solving = (self.chain[i] if self.chain[i] is not None else -1) if i < len(self.chain) else None
@@ -288,21 +305,26 @@ class Duel:
     def _select(self, t, r):
         p = r.u8(); opts = []
         if p == 0 and t in (15, 20, 23, 26): self.picked = True
+        hand = p == 0 and self.by_hand()      # sceglie una persona: servono tutte le possibilità, non solo quelle che la ricerca prova
         if t == 11:
             cats = []
             for k in range(5):
                 lst = []
                 for _ in range(r.u32()):
-                    code = r.u32(); r.u8(); loc = r.u8(); r.u8() if k == 2 else r.u32(); lst.append((code, loc))
+                    code = r.u32(); r.u8(); loc = r.u8(); seq = r.u8() if k == 2 else r.u32(); lst.append((code, loc, seq))
                 cats.append(lst)
             acts = []
             for _ in range(r.u32()):
-                code = r.u32(); r.u8(); loc = r.u8(); r.u32(); desc = r.u64(); r.u8(); acts.append((code, loc, desc))
+                code = r.u32(); r.u8(); loc = r.u8(); seq = r.u32(); desc = r.u64(); r.u8(); acts.append((code, loc, desc, seq))
             r.u8(); ep = r.u8()
-            for i, (c, l, d) in enumerate(acts): opts.append((("act", c, l, d), i32((i << 16) | 5)))
-            for i, (c, l) in enumerate(cats[1]): opts.append((("ss", c, l), i32((i << 16) | 1)))
-            for i, (c, l) in enumerate(cats[0]): opts.append((("ns", c, l), i32(i << 16)))
-            for i, (c, l) in enumerate(cats[4]): opts.append((("sset", c, l), i32((i << 16) | 4)))
+            at = (lambda q: (q,)) if hand else (lambda q: ())
+            for i, (c, l, d, q) in enumerate(acts): opts.append((("act", c, l, d) + at(q), i32((i << 16) | 5)))
+            for i, (c, l, q) in enumerate(cats[1]): opts.append((("ss", c, l) + at(q), i32((i << 16) | 1)))
+            for i, (c, l, q) in enumerate(cats[0]): opts.append((("ns", c, l) + at(q), i32(i << 16)))
+            for i, (c, l, q) in enumerate(cats[4]): opts.append((("sset", c, l) + at(q), i32((i << 16) | 4)))
+            if hand:
+                for i, (c, l, q) in enumerate(cats[3]): opts.append((("mset", c, l, q), i32((i << 16) | 3)))
+                for i, (c, l, q) in enumerate(cats[2]): opts.append((("repos", c, l, q), i32((i << 16) | 2)))
             opts.append((("end",), i32(7 if ep else 6)))
             return p, "idle", opts
         if t == 10: return p, "auto", [(("ep",), i32(3))]
@@ -312,33 +334,39 @@ class Duel:
             d = r.u64(); return p, "yn", [(("yes", 0, d), i32(1)), (("no", 0, d), i32(0))]
         if t == 14: return p, "option", [(("opt", r.u64()), i32(i)) for i in range(r.u8())]
         if t == 16:
-            r.u8(); forced = r.u8(); r.u32(); r.u32()
+            self.spe = r.u8(); forced = r.u8(); r.u32(); r.u32()
             for i in range(r.u32()):
-                code = r.u32(); loc = r.loc(); d = r.u64(); r.u8(); opts.append((("chain", code, loc[1], d), i32(i)))
+                code = r.u32(); loc = r.loc(); d = r.u64(); r.u8(); opts.append((("chain", code, loc[1], d) + ((loc[2],) if hand else ()), i32(i)))
             if not forced: opts.append((("pass",), i32(-1)))
             return p, "chain", opts
         if t in (15, 20):
-            r.u8(); mn = r.u32(); mx = r.u32(); cs = []
+            r.u8(); mn = r.u32(); mx = r.u32(); cs = []; who = []
             for _ in range(r.u32()):
                 code = r.u32()
-                if t == 15: cs.append((code, r.loc()[1], 1))
-                else: r.u8(); l = r.u8(); r.u32(); cs.append((code, l, r.u8()))
+                if t == 15: l = r.loc(); cs.append((code, l[1], 1)); who.append((l[2], l[0]))
+                else: o = r.u8(); l = r.u8(); who.append((r.u32(), o)); cs.append((code, l, r.u8()))
+            mira = [i for i, (c, w) in enumerate(zip(cs, who)) if (c[0],) + w == self.where] if p == 1 and t == 15 and mn == 1 else []
+            if mira: return p, "cards", [(("target",), cards_resp(mira[:1]))]
+            if hand: self.limits = (mn, mx); return p, "pick", [(("card", c[0], c[1]) + w, None) for c, w in zip(cs, who)]
             return p, "cards", self._combos(cs, mn, mx, t == 20)
         if t == 26:
             fin = r.u8(); can = r.u8(); r.u32(); r.u32(); seen = set()
             for i in range(r.u32()):
                 x = (r.u32(), r.loc()[1])
                 if x not in seen: seen.add(x); opts.append((("pick",) + x, i32(1, i)))
-            if fin or can or not opts: opts.append((("finish",), i32(-1)))
+            if fin or can or not opts: opts.append((("back" if hand and not fin else "finish",), i32(-1)))
             return p, "unselect", opts
         if t == 23:
             mode = r.u8(); acc = r.u32(); mn = r.u32(); mx = r.u32()
             must = [(r.u32(), r.loc()[1], r.u32()) for _ in range(r.u32())]
-            cs = [(r.u32(), r.loc()[1], r.u32()) for _ in range(r.u32())]
+            cs = [(r.u32(), r.loc(), r.u32()) for _ in range(r.u32())]
+            if hand: self.limits = (max(1, mn), mx or len(cs)); return p, "pick", [(("card", c, l[1], l[2], l[0]), None) for c, l, _ in cs]
+            cs = [(c, l[1], v) for c, l, v in cs]
             return p, "sum", self._sums(must, cs, acc, mn, mx, mode)
         if t in (18, 24): n = r.u8(); return p, "auto", [(("place",), self._place(p, r.u32(), n))]
         if t == 19:
             code = r.u32(); pos = r.u8(); q = row(code)
+            if hand: return p, "option", [(("pos", x), i32(x)) for x in (FU_ATK, FU_DEF, FD_DEF, FD_ATK) if pos & x]
             order = (FU_DEF, FU_ATK, FD_DEF, FD_ATK) if q and q[8] > q[7] >= 0 else (FU_ATK, FU_DEF, FD_DEF, FD_ATK)
             return p, "auto", [(("pos",), i32(next(x for x in order if pos & x)))]
         if t in (21, 25): return p, "auto", [(("sort",), struct.pack("<b", -1))]
@@ -348,10 +376,15 @@ class Duel:
                 r.u32(); r.u8(); r.u8(); r.u8(); a = min(r.u16(), left); out.append(a); left -= a
             return p, "auto", [(("counter",), struct.pack("<" + "h" * len(out), *out))]
         if t == 140:
-            n = r.u8(); av = r.u64(); return p, "auto", [(("race",), struct.pack("<Q", sum([1 << i for i in range(64) if av >> i & 1][:n])))]
+            n = r.u8(); av = r.u64()
+            if hand and n == 1: return p, "option", [(("race", i), struct.pack("<Q", 1 << i)) for i in range(64) if av >> i & 1]
+            return p, "auto", [(("race",), struct.pack("<Q", sum([1 << i for i in range(64) if av >> i & 1][:n])))]
         if t == 141:
-            n = r.u8(); av = r.u32(); return p, "auto", [(("attr",), struct.pack("<I", sum([1 << i for i in range(32) if av >> i & 1][:n])))]
+            n = r.u8(); av = r.u32()
+            if hand and n == 1: return p, "option", [(("attr", i), struct.pack("<I", 1 << i)) for i in range(32) if av >> i & 1]
+            return p, "auto", [(("attr",), struct.pack("<I", sum([1 << i for i in range(32) if av >> i & 1][:n])))]
         if t == 142: return p, "auto", [(("declare",), i32(89631139))]
+        if hand: return p, "option", [(("num", r.u64()), i32(i)) for i in range(r.u8())]
         return p, "auto", [(("num",), i32(0))]
 
     def _place(self, p, flag, cnt):
@@ -391,6 +424,25 @@ class Duel:
                 seen.add(sig); out.append((("sel",) + sig, cards_resp(list(cb))))
                 if len(out) >= MAX_COMBOS: return out
         return out
+
+    def board(self, who):
+        """Le zone di un giocatore, con il posto di ogni carta: serve a disegnare il Terreno."""
+        res = {}
+        for loc in (HAND, MZONE, SZONE, GRAVE, REMOVED, EXTRA, DECK):
+            ln = C.c_uint32(); q = QueryInfo(0x10303, who, loc, 0, 0)
+            p = lib.OCG_DuelQueryLocation(self.d, C.byref(ln), C.byref(q)); b = C.string_at(p, ln.value); i, seq, out = 4, 0, []
+            while i < len(b):
+                if struct.unpack_from("<H", b, i)[0] == 0: i += 2; seq += 1; continue
+                x = {"seq": seq, "pos": 0, "code": 0}
+                while True:
+                    fsz, flag = struct.unpack_from("<HI", b, i)
+                    if flag in (1, 2, 0x100, 0x200): x[{1: "code", 2: "pos", 0x100: "atk", 0x200: "def"}[flag]] = struct.unpack_from("<i", b, i + 6)[0]
+                    elif flag == 0x10000: x["mat"] = list(struct.unpack_from("<%dI" % struct.unpack_from("<I", b, i + 6)[0], b, i + 10))
+                    i += 2 + fsz
+                    if flag == 0x80000000: break
+                out.append(x); seq += 1
+            res[loc] = out
+        return res
 
     def snapshot(self):
         res = {}

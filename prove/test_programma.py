@@ -99,6 +99,23 @@ class Servizio(unittest.TestCase):
         self.assertIsNone(j["error"]); self.assertEqual([len(h) for h in j["result"]["hands"]], [10, 10])
         for x in j["result"]["hands"][0]: self.assertIn(str(x["hand"][0]), j["result"]["cards"])
 
+    def test_gioca(self):
+        """Una partita via rete: si vede il Terreno, si annulla mandando meno scelte, e la linea finita si prova contro le handtrap."""
+        E1 = c("E - Emergency Call"); b = {"hand": [E1, c("Elemental HERO Neos")], "main": ESEMPIO["main"], "extra": ESEMPIO["extra"], "path": [], "auto": True}
+        t = self.chiedi("/api/table", b)[1]; self.assertEqual(sorted(t["io"]["hand"]), sorted(b["hand"])); i = next(i for i, o in enumerate(t["pending"]["opts"]) if o["t"] == "act" and o["code"] == E1)
+        u = self.chiedi("/api/table", {**b, "path": [i]})[1]; self.assertEqual(u["pending"]["kind"], "pick"); self.assertEqual(self.chiedi("/api/table", b)[1], t)
+        codice, r = self.chiedi("/api/table", {**b, "path": [999]}); self.assertEqual((codice, r["error"]), (500, "Questa scelta non è possibile."))
+        v = self.chiedi("/api/table", {**b, "path": [i, [0]]})[1]; w = self.chiedi("/api/table", {**b, "path": v["path"] + [len(v["pending"]["opts"]) - 1]})[1]; self.assertTrue(w["done"])
+        for via, atteso in (("/api/judge", w["v"]), ("/api/advice", None)):
+            j = self.chiedi(via, {**b, "path": w["path"] if atteso else v["path"], "depth": "rapida"})[1]["id"]
+            for _ in range(1200):
+                k = self.chiedi("/api/job?id=" + j)[1]
+                if k.get("result") or k.get("error"): break
+                time.sleep(.2)
+            self.assertIn("result", k, k.get("error")); L = k["result"]["line"]; self.assertEqual(L["steps"][0]["code"], E1); self.assertIn(str(E1), k["result"]["cards"])
+            if atteso: self.assertEqual(L["v"], atteso); self.assertTrue(L["branches"])
+            else: self.assertGreaterEqual(L["v"], v["v"])
+
     def test_handtrap_attese(self):
         self.assertEqual({int(k): v for k, v in self.chiedi("/api/usage")[1].items()}, app.S.USAGE); D = app.E.DROLL
         self.assertEqual(app.usage({}), app.S.USAGE); self.assertEqual(app.usage({"usage": {str(D): 0, "123": 1, str(app.E.ASH): 7}}), {**app.S.USAGE, D: 0, app.E.ASH: 1})

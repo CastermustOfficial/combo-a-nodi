@@ -5,13 +5,13 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DECKS, IMG, WEB = (os.path.join(ROOT, *p) for p in (("decks",), ("data", "img"), ("web",)))
 PORT = 8377
-JS = ("principale", "comune", "mazzo", "grafo", "statistica", "riconosci")
+JS = ("principale", "comune", "mazzo", "grafo", "statistica", "gioca", "riconosci")
 STATIC = {"/": (os.path.join(WEB, "index.html"), "text/html; charset=utf-8"), "/stile.css": (os.path.join(WEB, "stile.css"), "text/css; charset=utf-8"),
           "/font/commissioner.woff2": (os.path.join(WEB, "font", "commissioner.woff2"), "font/woff2"),
           "/impronte.bin": (os.path.join(ROOT, "dati", "impronte.bin"), "application/octet-stream"),
           **{"/%s.js" % n: (os.path.join(WEB, n + ".js"), "text/javascript; charset=utf-8") for n in JS}}
 LEARNED = os.path.join(ROOT, "data", "apprese.json")     # illustrazioni corrette a mano dall'utente
-import engine as E, search as S
+import engine as E, search as S, gioca
 
 JOBS = {}
 
@@ -139,16 +139,44 @@ def usage(b):
     u = {int(k): max(0., min(1., float(v))) for k, v in (b.get("usage") or {}).items()}
     return {c: u.get(c, p) for c, p in S.USAGE.items()}
 
-def solve(b):
+def config(b):
+    """Mano, mazzo e precisione chiesti dalla pagina."""
     hand, deck = [int(c) for c in b["hand"]], [int(c) for c in b["main"]]
     for c in hand:
         if c in deck: deck.remove(c)
     w, bud, mesc = {"rapida": (8, 1500, 4), "normale": (16, 5000, 6), "accurata": (64, 40000, 10)}.get(b.get("depth"), (16, 5000, 6))
-    cfg = dict(hand=hand, deck=deck, extra=[int(c) for c in b["extra"]], seed=int(b.get("seed", 7)), width=w, budget=bud, lines=3, shuffles=mesc, usage=usage(b),
+    return dict(hand=hand, deck=deck, extra=[int(c) for c in b["extra"]], seed=int(b.get("seed", 7)), width=w, budget=bud, lines=3, shuffles=mesc, usage=usage(b),
                weights={int(k): [float(x) for x in v] for k, v in b.get("weights", {}).items()})
+
+def with_cards(lines, more=()): return {c: info(c) for c in cards_in(lines, set(more)) if E.row(c)}
+
+def solve(b):
+    cfg = config(b)
     def work(progress):
-        r = S.solve(cfg, progress); r["cards"] = {c: info(c) for c in cards_in(r["lines"], set(hand)) if E.row(c)}
+        r = S.solve(cfg, progress); r["cards"] = with_cards(r["lines"], cfg["hand"])
         return r
+    return start(work)
+
+# ---------- modalità Gioca ----------
+def moves(b):
+    """Le scelte fatte finora: un numero per ogni opzione, un elenco di numeri quando si scelgono delle carte."""
+    return [[int(j) for j in x] if isinstance(x, list) else int(x) for x in b.get("path", [])]
+
+def table(b):
+    try: return gioca.ask_table(config(b), moves(b), bool(b.get("ask")), bool(b.get("auto", True)))
+    except RuntimeError as x: raise ValueError("Questa scelta non è possibile." if "motore" not in str(x) or "rifiutata" in str(x) else str(x))
+
+def advice(b):
+    cfg, path = config(b), moves(b)
+    def work(progress):
+        r = gioca.advice(cfg, path, bool(b.get("ask")), progress); r["cards"] = with_cards([r["line"]] if r["line"] else [])
+        return r
+    return start(work)
+
+def judge(b):
+    cfg, path = config(b), moves(b)
+    def work(progress):
+        e = gioca.judge(cfg, path, bool(b.get("ask")), progress); return {"line": e, "cards": with_cards([e])}
     return start(work)
 
 def simulate(b):
@@ -209,6 +237,9 @@ class H(BaseHTTPRequestHandler):
                 return self.out({})
             if self.path == "/api/solve": return self.out(solve(b))
             if self.path == "/api/simulate": return self.out(simulate(b))
+            if self.path == "/api/table": return self.out(table(b))
+            if self.path == "/api/advice": return self.out(advice(b))
+            if self.path == "/api/judge": return self.out(judge(b))
         except Exception as x: return self.out({"error": str(x)}, code=500)
         self.out({"error": "non trovato"}, code=404)
 

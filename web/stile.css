@@ -120,7 +120,7 @@ button.nuda { padding: 0; border: 0; background: none; border-radius: 4px; displ
 .nodo.fine .quanto + p { color: var(--secondo); margin: 3px 0 14px }
 .nodo.fine .fila { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 9px }
 .nodo.fine .fila button { width: 74px }
-.nodo.fine .fila.magie button { width: 54px }
+.nodo.fine .fila.magie button { width: 46px }
 .nodo.fine .coperta .carta { filter: brightness(.6) saturate(.6) }
 .nodo.fine .gruppi { display: flex; flex-wrap: wrap; gap: 6px 22px; color: var(--secondo); font-size: 16px }
 .nodo.fine .gruppi .fila { margin-bottom: 4px }
@@ -176,6 +176,66 @@ dialog textarea { width: 100%; height: 118px; margin: 10px 0 0; display: block }
 #listaattese label { display: grid; grid-template-columns: 34px 1fr 82px; gap: 12px; align-items: center }
 #listaattese small { display: block; color: var(--secondo); font-size: 14px }
 #attese footer { display: flex; justify-content: space-between; margin-top: 18px }
+
+/* gioca */
+body.tavolo { grid-template-columns: minmax(0, 1fr) }
+body.tavolo #testata { grid-column: 1 }
+body.tavolo #mazzo { display: none }
+#gioca { --h: min(clamp(92px, calc((100vh - 408px) / 3), 190px), calc((100vw - 400px) / 6.9)); --l: calc(var(--h) * .684); position: relative; overflow: hidden; display: grid; grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr) 284px }
+#gara { display: flex; align-items: center; gap: 22px; padding: 12px 24px 4px }
+#nastrini { flex: 1; height: 48px; max-width: 760px }
+#punteggio { white-space: nowrap }
+#punteggio strong { margin-left: 8px; font-size: 30px; font-weight: 600; font-variation-settings: "FLAR" 100; margin-right: 12px }
+#punteggio span { color: var(--secondo) }
+#campo { position: relative; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 4px 20px }
+#avversario { display: flex; gap: 8px; align-items: center; color: var(--secondo) }
+#avversario button { width: 52px }
+#zone { display: grid; grid-template-columns: repeat(7, calc(var(--h) * .98)); grid-auto-rows: var(--h); gap: 8px }
+.zona { position: relative; display: grid; place-items: center; border-radius: 8px; background: color-mix(in srgb, var(--velo) 60%, transparent) }
+.zona.piena, .zona.pila:not(.vuota) { background: none }
+.zona.vuota .forza { background: none; color: var(--secondo); bottom: 50%; transform: translate(-50%, 50%); font-weight: 400 }
+.zona button { width: var(--l) }
+.zona .difesa { transform: rotate(90deg) scale(.96) }
+.zona .coperta .carta { filter: brightness(.5) saturate(.6) }
+.zona .forza, .zona .materiali { position: absolute; left: 50%; bottom: 3px; transform: translateX(-50%); padding: 1px 8px; border-radius: 10px; background: var(--inchiostro); color: var(--fondo); font-size: 13px; font-weight: 600; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums }
+.zona .materiali { bottom: auto; top: 3px }
+.dorso { display: block; aspect-ratio: 168/246; border-radius: 4.2% / 2.9%; background: radial-gradient(ellipse 30% 22% at center, transparent 0 82%, var(--oro) 84% 97%, transparent 100%), var(--lapis-chiaro); box-shadow: inset 0 0 0 1px var(--lapis), var(--ombra) }
+#gioca .si .carta, #gioca .si .dorso { box-shadow: 0 0 0 3px var(--oro), var(--ombra) }
+#scelta { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); max-height: calc(100% - 16px); overflow: auto; display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 12px; padding: 16px; background: var(--foglio); border: 1px solid var(--linea); border-radius: 10px; box-shadow: var(--ombra); z-index: 3; scrollbar-width: thin }
+#scelta button { width: 104px; line-height: 1.2; text-align: center; font-size: 14px }
+#scelta button span { display: block; margin-top: 6px }
+#scelta small { display: block; color: var(--secondo); font-size: 13px }
+#scelta button:hover .carta, #scelta [aria-pressed=true] .carta { box-shadow: 0 0 0 3px var(--oro) }
+#scelta [aria-pressed=true] { background: none; color: inherit }
+#domanda { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 12px; min-height: 56px; padding: 6px 20px }
+#domanda > .carta, .conimg .carta, .aiuto .carta { width: 30px }
+.conimg { display: flex; align-items: center; gap: 8px; padding: 3px 12px 3px 5px }
+.aiuto { display: flex; align-items: center; gap: 10px; padding: 5px 14px 5px 6px; border-radius: 8px; background: var(--velo) }
+.colpita { color: var(--corniola-testo) }
+#manogioco { display: flex; justify-content: center; height: 150px; padding-top: 6px }
+#manogioco > * { width: 90px; height: 132px; margin-left: -8px; transform-origin: 50% 130%; transform: rotate(var(--a)) translateY(var(--y)); transition: transform .16s ease-out }
+#manogioco > button:hover, #manogioco > button:focus-visible { transform: rotate(0) translateY(-6px); z-index: 1 }
+#manogioco .carta { box-shadow: var(--ombra) }
+#registro { grid-column: 2; grid-row: 1 / 3; border-left: 1px solid var(--linea); padding: 16px 14px; overflow: auto; scrollbar-width: thin }
+#registro h2 { font-size: 17px; margin-bottom: 8px }
+#mosse { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px }
+#mosse button { width: 100%; display: grid; grid-template-columns: 32px 1fr auto; gap: 10px; align-items: center; text-align: left; padding: 5px 8px 5px 5px; border-color: transparent; background: none; line-height: 1.2 }
+#mosse button:hover { border-color: var(--linea) }
+#mosse small { display: block; color: var(--secondo); font-size: 13px }
+#mosse em { display: block; font-style: normal; color: var(--corniola-testo); font-size: 14px }
+#mosse b { font-weight: 600; font-variant-numeric: tabular-nums }
+#comandigioco { grid-column: 2; grid-row: 3 / 5; border-left: 1px solid var(--linea); border-top: 1px solid var(--linea); padding: 14px; display: grid; gap: 9px; align-content: start }
+#comandigioco label { display: grid; gap: 2px; color: var(--secondo); font-size: 14px }
+#comandigioco select { color: var(--inchiostro) }
+#comandigioco .azioni button { padding-inline: 11px; flex: 1; white-space: nowrap }
+#menu { position: absolute; z-index: 6; display: grid; gap: 4px; min-width: 200px; max-width: 320px; padding: 10px; background: var(--foglio); border: 1px solid var(--linea); border-radius: 10px; box-shadow: var(--ombra) }
+#menu strong { font-weight: 600; padding: 0 4px 4px }
+#menu button { text-align: left; line-height: 1.25 }
+#nientemano { grid-area: 1 / 1 / 5 / 3; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center }
+#nientemano strong { font-size: 34px; font-weight: 600; font-variation-settings: "FLAR" 100; line-height: 1.1 }
+#nientemano p { color: var(--secondo); font-size: 17px }
+#manoscelta { display: flex; gap: 8px }
+#manoscelta button { width: 90px }
 
 /* statistiche */
 #statistiche { overflow: auto; padding: 26px 34px 60px; scrollbar-width: thin }
@@ -235,6 +295,10 @@ td.n + td:not(.n), th.n + th:not(.n) { padding-left: 30px }
   #linee { min-height: 78vh }
   #pedana { flex-direction: column; gap: 10px }
   #statistiche { padding: 20px }
+  #gioca { --h: 23vw; grid-template: auto auto auto auto auto auto / 1fr; min-height: 100vh }
+  #zone { grid-template-columns: repeat(7, 13.4vw); grid-auto-rows: 19vw; gap: 3px }
+  .zona button { width: 12.6vw }
+  #registro, #comandigioco { grid-column: 1; grid-row: auto; border-left: 0; border-top: 1px solid var(--linea) }
   .verdetto { font-size: 26px }
   #hand > * { width: 68px; height: 100px }
   #hand { height: 114px }

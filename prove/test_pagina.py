@@ -153,6 +153,21 @@ class Pagina(unittest.TestCase):
         self.simula(); self.p.select_option("#contro", "*"); self.p.click("#simula"); self.assertIn("Scegli almeno una carta", self.p.inner_text("#msgsim"))
         self.p.fill(".scambio input[type=number]", "3"); self.p.select_option(".scambio select", str(c("Pot of Duality"))); self.p.click("#simula"); self.assertIn("abbastanza copie", self.p.inner_text("#msgsim"))
 
+    def carta_in_mano(self, code, azione):
+        self.p.locator("#manogioco [data-code='%d']" % code).first.click(); self.p.locator("#menu [data-o]", has_text=azione).first.click()
+
+    def test_gioca(self):
+        """Una partita a mano: cerco una carta, annullo, la rifaccio con Droll in risposta, e porto la linea accanto a quella del programma."""
+        E1, SOLDATO = c("E - Emergency Call"), c("Elemental HERO Liquid Soldier"); self.pesca("E - Emergency Call", "Elemental HERO Neos"); self.p.click("#giocala"); self.p.wait_for_selector("#manogioco button", timeout=60000)
+        self.carta_in_mano(E1, "Attiva"); self.p.locator("#scelta [title], #scelta button", has_text="Soldato Liquido").first.click(); self.p.wait_for_selector("#manogioco [data-code='%d']" % SOLDATO)
+        self.assertEqual(self.p.locator("#mosse li").count(), 1); self.assertEqual(self.p.locator("[data-pila='16']").count(), 1); self.p.click("#indietro"); self.p.wait_for_selector("#manogioco [data-code='%d']" % E1); self.assertEqual(self.p.locator("#mosse li").count(), 0)
+        self.p.select_option("#chiede", "1"); self.p.wait_for_timeout(500); self.carta_in_mano(E1, "Attiva"); self.p.wait_for_selector("#domanda .colpita"); self.assertIn("Fioritura", self.p.inner_text("#domanda")); self.p.locator("#domanda button", has_text="Non risponde").click()
+        self.p.locator("#scelta button", has_text="Soldato Liquido").first.click(); self.p.locator("#domanda button", has_text="Droll").click(); self.p.wait_for_selector("#mosse em"); self.assertIn("Droll", self.p.inner_text("#mosse em"))
+        self.carta_in_mano(SOLDATO, "Evoca Normalmente"); self.p.wait_for_selector("#zone [data-loc='4'][data-code='%d']" % SOLDATO); self.p.wait_for_selector("#provala")          # senza altre mosse il turno finisce da solo
+        v = self.p.inner_text("#punteggio strong"); self.p.click("#provala"); self.p.wait_for_selector("#linee:not([hidden]) .nodo.fine", timeout=180000)
+        t = self.p.locator("#tabs [aria-pressed='true']").inner_text(); self.assertIn("La tua linea", t); self.assertIn(v, t); self.assertEqual(self.p.inner_text("#mf .quanto"), v); self.assertIn("Droll risponde", self.p.inner_text("#m0"))
+        self.p.evaluate("localStorage.clear()")
+
     def test_conti(self):
         """Wilson contro i valori noti, e il margine delle coppie contro il conto fatto a mano."""
         lo, hi = self.p.evaluate("conti.wilson(71, 100)"); self.assertAlmostEqual(lo, .6146, 3); self.assertAlmostEqual(hi, .7899, 3)
