@@ -117,6 +117,8 @@ def i32(*v): return struct.pack("<" + "i" * len(v), *v)
 def cards_resp(ix): return struct.pack("<iI" + "I" * len(ix), 0, len(ix), *ix)
 MAX_COMBOS = 30
 
+MESCOLA = b"pcall(Duel.ShuffleDeck, 0)"      # con lo stesso seme, lo stesso ordine
+
 class Duel:
     """interrupt = (n, codice): l'avversario usa quella carta sull'n-esima attivazione del giocatore."""
     def __init__(self, hand, deck, extra, seed=7, interrupt=None):
@@ -135,13 +137,17 @@ class Duel:
         for c in hand: add(0, c, HAND)
         for _ in range(10): add(1, 89631139, DECK)
         for c in OPP_HAND: add(1, c, HAND)
-        lib.OCG_StartDuel(self.d)
+        # Il motore non mescola all'inizio: senza questa riga si pescherebbero sempre le ultime carte dell'elenco.
+        lib.OCG_LoadScript(self.d, MESCOLA, len(MESCOLA), b"mescola"); lib.OCG_StartDuel(self.d)
         self.interrupt, self.used = interrupt, False
         self.steps, self.chain = [], []   # mosse del giocatore; catena in corso (indici di mossa, None = avversario)
         self.solving, self.after = None, None
         self.lp, self.done, self.win, self.turn, self.summons = 8000, False, False, 0, 0
         self.k = 0                        # decisioni prese finora (aggiornato da chi cerca)
         self.ending, self.phase = False, 0
+        self.choice = ()                  # l'ultima scelta del giocatore
+        self.picked = False               # nell'effetto in corso il giocatore ha già scelto delle carte
+        self.path, self.keys, self.marks = [], [], []     # scelte fatte: posizione, contenuto, e dove comincia ogni mossa
 
     def close(self):
         if self.d: lib.OCG_DestroyDuel(self.d); self.d = None
@@ -205,6 +211,11 @@ class Duel:
         if self.chain: return self.steps[self.chain[-1]] if self.chain[-1] is not None else None
         return self.steps[-1] if self.steps else None
 
+    def _luck(self):
+        """Segna sulla mossa in corso che da qui conta il caso, e quante scelte erano già state fatte."""
+        s = self._cur()
+        if s is not None: s.setdefault("luck", self.k)
+
     def _handle(self, m):
         r = R(m); t = r.u8()
         if t == 40:
@@ -218,9 +229,10 @@ class Duel:
         if t == 1: raise RuntimeError("risposta rifiutata dal motore")
         if t == 70:
             code = r.u32(); loc = r.loc(); r.u8(); tl = r.u8(); r.u32(); desc = r.u64()
+            self.picked = False
             self.chain.append(self._step("act", code, tl, desc) if loc[0] == 0 else None); return None
         if t == 72:
-            i = r.u8() - 1
+            i = r.u8() - 1; self.picked = False
             self.solving = (self.chain[i] if self.chain[i] is not None else -1) if i < len(self.chain) else None
             return None
         if t == 73: self.solving = None; return None
@@ -244,6 +256,7 @@ class Duel:
             code = r.u32(); a = r.loc(); b = r.loc(); why = r.u32()
             if not code or b[1] == 0: return None
             self._from = getattr(self, "_from", {}); self._from[code] = a[1]
+            if a[0] == 0 and not self.picked and (a[1] == DECK or a[1] == EXTRA and b[1] in (GRAVE, REMOVED)): self._luck()   # nessuno l'ha scelta
             if a[0] == 0 and b[0] == 0 and a[1] != b[1]:
                 s = self._cur(); v = None
                 if b[1] == HAND and a[1] in (DECK, GRAVE, REMOVED) and not why & 0x2000000: v = "hand"
@@ -258,7 +271,11 @@ class Duel:
             p = r.u8(); n = r.u32(); cs = []
             for _ in range(n): cs.append(r.u32()); r.u32()
             s = self._cur()
-            if p == 0 and s: s["res"] += [("draw", c) for c in cs]
+            if p == 0 and s: s["res"] += [("draw", c) for c in cs]; self._luck()
+            return None
+        if t == 81 and len(self.choice) > 2 and len({x[0] for x in self.choice[1:]}) == 1: return None      # una a caso tra carte uguali: nessun caso
+        if t in (30, 81, 130, 131):       # carte in cima al mazzo rivelate, carte prese a caso, monete e dadi
+            if t != 30 or r.u8() == 0: self._luck()
             return None
         if t in (91, 92, 94, 100):
             p = r.u8(); v = r.u32()
@@ -270,6 +287,7 @@ class Duel:
     # ---------- decisioni ----------
     def _select(self, t, r):
         p = r.u8(); opts = []
+        if p == 0 and t in (15, 20, 23, 26): self.picked = True
         if t == 11:
             cats = []
             for k in range(5):

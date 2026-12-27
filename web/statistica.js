@@ -92,7 +92,7 @@ $("prova").onsubmit = async e => {
   prova = { n, mazzi, nomi: [deck.name || "Il mazzo", nomeB], mani: [[], []], firma: firma(deck), finita: false, scambi: contro === "*" }; if (!scelta) soglia = null; quante = 60;
   gira = true; $("simula").disabled = true; $("fermasim").hidden = false; diSim("Avvio il motore…"); const inizio = Date.now();
   try {
-    const r = await calcola("/api/simulate", { decks: mazzi.map(({ main, extra, weights }) => ({ main, extra, weights })), n, seed: 1 }, p => {
+    const r = await calcola("/api/simulate", { decks: mazzi.map(({ main, extra, weights }) => ({ main, extra, weights })), n, seed: 1, usage: stato.attese }, p => {
       if (!p.stage) return; const fatte = p.deck * n + p.step, tutte = p.decks * n;
       prova.mani = [p.hands[0], p.hands[1] || []]; const s = (Date.now() - inizio) / 1000, manca = fatte > 4 ? Math.round(s / fatte * (tutte - fatte)) : 0;
       diSim(`${fatte} mani su ${tutte}` + (manca > 1 ? `, ${manca > 90 ? Math.round(manca / 60) + " minuti" : manca + " secondi"} alla fine` : "")); esito();

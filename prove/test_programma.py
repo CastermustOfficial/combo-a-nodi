@@ -92,12 +92,16 @@ class Servizio(unittest.TestCase):
 
     def test_simulazione(self):
         i = self.chiedi("/api/simulate", {"decks": [ESEMPIO, {**ESEMPIO, "main": ESEMPIO["main"][1:]}], "n": 10})[1]["id"]
-        for _ in range(480):
+        for _ in range(1200):
             j = self.chiedi("/api/job?id=" + i)[1]
             if j["result"] or j["error"]: break
             time.sleep(.25)
         self.assertIsNone(j["error"]); self.assertEqual([len(h) for h in j["result"]["hands"]], [10, 10])
         for x in j["result"]["hands"][0]: self.assertIn(str(x["hand"][0]), j["result"]["cards"])
+
+    def test_handtrap_attese(self):
+        self.assertEqual({int(k): v for k, v in self.chiedi("/api/usage")[1].items()}, app.S.USAGE); D = app.E.DROLL
+        self.assertEqual(app.usage({}), app.S.USAGE); self.assertEqual(app.usage({"usage": {str(D): 0, "123": 1, str(app.E.ASH): 7}}), {**app.S.USAGE, D: 0, app.E.ASH: 1})
 
     def test_simulazione_rifiuta_un_mazzo_troppo_piccolo(self): self.assertEqual(self.chiedi("/api/simulate", {"decks": [{"main": [1], "extra": []}]})[0], 500)
 

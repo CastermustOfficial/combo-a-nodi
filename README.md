@@ -31,13 +31,17 @@ Le carte di cui il riconoscimento non è sicuro appaiono in rosso: cliccale e sc
 
 **Calcolare.** Clicca le carte del mazzo per metterle in mano, poi premi "Calcola". Con il tasto destro su una carta del mazzo vedi il testo e quanto vale; puoi cambiare i numeri e ricalcolare.
 
-**Leggere la linea.** Sotto ogni carta c'è chi può fermarla e quanto perdi. Clicca un'interruzione per aprire o chiudere la sua seconda strada.
+**Leggere la linea.** Sotto ogni carta c'è chi può fermarla e quanto perdi. Clicca un'interruzione per aprire o chiudere la sua seconda strada; "Tutte le strade" le apre insieme.
+
+**Pescate e altri effetti a caso.** Una giocata che pesca viene riprovata con il mazzo mescolato in modi diversi: 4, 6 o 10 volte, secondo la precisione. Il grafo mostra la pescata più vicina alla media, e in fondo trovi la media, il minimo e il massimo.
+
+**Handtrap attese.** In alto a destra dici quanti avversari su 100 giocano ogni handtrap. Il programma prova la stessa giocata in ordini diversi e consiglia quella che, in media, ti lascia di più.
 
 **Muoversi nel grafo.** Trascina lo sfondo per spostarti, usa la rotella per lo zoom, trascina una carta per spostarla.
 
 **Simulare molte mani.** In "Statistiche" scegli quante mani e premi "Simula". Il programma pesca le mani, gioca il primo turno di ognuna e prova a fermarla nel punto peggiore. Clicca una barra per vedere la linea di quella mano.
 
-![La statistica su 100 mani del mazzo di esempio: 74 fanno campo e 6 reggono anche la peggiore interruzione, con una barra per ogni mano](immagini/statistiche.webp)
+![La statistica su 100 mani del mazzo di esempio: 70 fanno campo e 6 reggono anche la peggiore interruzione, con una barra per ogni mano](immagini/statistiche.webp)
 
 **Confrontare due versioni.** In "Confronta con" scegli un altro mazzo salvato, oppure lo stesso mazzo con qualche scambio. Le due versioni pescano le stesse mani, tranne le carte cambiate. Il programma dice quanto cambia il campo e con quale margine d'errore; se la differenza è troppo piccola per vederla, lo dice.
 
@@ -48,7 +52,7 @@ Le carte di cui il riconoscimento non è sicuro appaiono in rosso: cliccale e sc
 - Il valore di un campo è una stima ricavata dal testo delle carte.
 - Le mosse sono legali secondo EDOPro, ma nei mazzi con combo lunghe la linea migliore in assoluto può sfuggire.
 - La simulazione usa la precisione rapida. Serve a confrontare mazzi, non a trovare la linea migliore di una mano.
-- Le pescate dipendono dall'ordine del mazzo, che è fisso: sono segnate come "a caso".
+- Una pescata si giudica da poche mescolate: due linee con valori vicini possono scambiarsi di posto con altre pescate.
 - Il riconoscimento funziona sugli screenshot. Le foto di carte vere non sono ancora supportate.
 
 ## Costruire dai sorgenti

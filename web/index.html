@@ -15,6 +15,7 @@
     <button data-vista="linee" aria-pressed="true">Linee</button>
     <button data-vista="statistiche" aria-pressed="false">Statistiche</button>
   </nav>
+  <button id="apriattese" class="lieve">Handtrap attese</button>
   <button id="tema" class="lieve">Tema scuro</button>
 </header>
 
@@ -36,7 +37,7 @@
   <div id="riga" hidden>
     <div id="tabs" role="group" aria-label="Linee trovate"></div>
     <div id="zoom">
-      <button id="all">Tutte le seconde strade</button>
+      <button id="all" title="Le seconde strade dopo ogni interruzione">Tutte le strade</button>
       <button id="fit">Adatta</button><button id="zo" aria-label="Riduci">−</button><button id="zi" aria-label="Ingrandisci">+</button>
     </div>
   </div>
@@ -62,6 +63,13 @@
   <div id="pick" hidden></div>
   <div id="rev"></div>
   <footer id="foot"><span id="miss" role="status"></span><button id="dclose">Annulla</button><button class="forte" id="doimp">Usa questo mazzo</button></footer>
+</dialog>
+
+<dialog id="attese" aria-labelledby="at">
+  <h2 id="at">Handtrap attese</h2>
+  <p>Quanti avversari su 100 le giocano. Il programma sceglie la linea contando quanto perdi con ognuna e quanto è probabile che l’abbiano in mano. A 0 non viene provata.</p>
+  <div id="listaattese"></div>
+  <footer><button id="ripristina" class="lieve">Valori di partenza</button><button class="forte" id="fineattese">Fatto</button></footer>
 </dialog>
 
 <script src="/riconosci.js"></script>

@@ -75,8 +75,8 @@ button.nuda { padding: 0; border: 0; background: none; border-radius: 4px; displ
 #linee { position: relative; overflow: hidden; display: grid; grid-template-rows: auto minmax(0, 1fr) auto }
 #riga { display: flex; gap: 8px 20px; padding: 14px 20px 0; flex-wrap: wrap; justify-content: space-between; align-items: center }
 #tabs { display: flex; gap: 8px; flex-wrap: wrap }
-#tabs button { display: grid; grid-template-columns: 74px auto; gap: 1px 12px; align-items: center; text-align: left; padding: 8px 14px 8px 10px; line-height: 1.25 }
-#tabs svg { grid-row: 1 / 3; width: 74px; height: 30px }
+#tabs button { display: grid; grid-template-columns: 56px auto; gap: 1px 10px; align-items: center; text-align: left; padding: 8px 12px 8px 10px; line-height: 1.25 }
+#tabs svg { grid-row: 1 / 3; width: 56px; height: 30px }
 #tabs strong { font-weight: 600 }
 #tabs small { font-size: 14px; opacity: .78 }
 #stage { position: relative; overflow: hidden; touch-action: none; cursor: grab }
@@ -100,6 +100,12 @@ button.nuda { padding: 0; border: 0; background: none; border-radius: 4px; displ
 .nodo .prese { display: grid; gap: 6px; margin-top: 10px; justify-items: start; font-size: 16px; text-align: left; line-height: 1.2 }
 .nodo .presa { display: grid; grid-template-columns: 30px 1fr; gap: 8px; align-items: center }
 .nodo .presa span { color: var(--secondo) }
+.nodo .mucchio { display: grid; gap: 5px }
+.nodo .mucchio span { color: var(--secondo) }
+.nodo .mucchio div { display: flex; flex-wrap: wrap; gap: 3px }
+.nodo .mucchio button { width: 26px }
+.nodo .caso { padding: 0 8px }
+.nodo.fine p strong { color: var(--inchiostro); font-weight: 600 }
 .nodo .rischi { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 12px }
 .nodo .rischi button { display: grid; grid-template-columns: 24px auto; gap: 7px; align-items: center; padding: 3px 9px 3px 4px; font-size: 16px; line-height: 1.15; text-align: left }
 .nodo .rischi b { font-weight: 600; display: block }
@@ -164,6 +170,12 @@ dialog textarea { width: 100%; height: 118px; margin: 10px 0 0; display: block }
 #foot { display: flex; gap: 8px; align-items: center; position: sticky; bottom: -20px; margin: 14px -20px -20px; padding: 14px 20px; background: var(--fondo); border-top: 1px solid var(--linea) }
 #foot span { color: var(--secondo); flex: 1 }
 #foot button { white-space: nowrap }
+
+#attese p { color: var(--secondo); margin: 6px 0 14px }
+#listaattese { display: grid; gap: 8px }
+#listaattese label { display: grid; grid-template-columns: 34px 1fr 82px; gap: 12px; align-items: center }
+#listaattese small { display: block; color: var(--secondo); font-size: 14px }
+#attese footer { display: flex; justify-content: space-between; margin-top: 18px }
 
 /* statistiche */
 #statistiche { overflow: auto; padding: 26px 34px 60px; scrollbar-width: thin }

@@ -95,13 +95,58 @@ class Cache(unittest.TestCase):
         with S.config_file(self.cfg):
             for e in self.r["lines"]:
                 for b in e["branches"]:
-                    ancora = S.trace(b["alt"]["prefix"], (b["at"], b["card"])); self.assertTrue(ancora["used"])
+                    ancora = S.trace(b["alt"]["prefix"], (b["at"], b["card"]), b["alt"]["seed"]); self.assertTrue(ancora["used"])
                     self.assertEqual((ancora["v"], ancora["field"], ancora["hand"]), (b["v"], b["alt"]["field"], b["alt"]["hand"]))
                     self.assertEqual([s["code"] for s in e["steps"][:b["at"] + 1]], [s["code"] for s in b["alt"]["steps"][:b["at"] + 1]])
 
     def test_valore_dopo_ogni_mossa(self):
         for e in self.r["lines"]:
             self.assertTrue(all(isinstance(s["v"], float) for s in e["steps"])); self.assertGreater(max(s["v"] for s in e["steps"]), e["start"])
+
+class Pescate(unittest.TestCase):
+    """Una linea che pesca si giudica da più mescolate, non dalla pescata che la ricerca ha già visto."""
+    @classmethod
+    def setUpClass(cls):
+        cls.cfg = configura(["Pot of Duality", "Solemn Judgment", "Ash Blossom & Joyous Spring", "Elemental HERO Neos"], width=8, budget=1500, shuffles=6)
+        cls.linee = S.solve(cls.cfg)["lines"]; cls.e = next(e for e in cls.linee if "chance" in e)
+
+    def test_media_ed_estremi(self):
+        k = self.e["chance"]; self.assertEqual(k["n"], 6); self.assertLess(k["min"], k["max"]); self.assertTrue(k["min"] <= k["mean"] <= k["max"]); self.assertTrue(k["min"] <= self.e["v"] <= k["max"])
+        self.assertLessEqual(self.e["expected"], k["mean"])
+
+    def test_non_mostra_la_pescata_della_ricerca(self): self.assertNotEqual(self.e["seed"], self.cfg["seed"])
+
+    def test_resta_anche_la_linea_senza_pescare(self): self.assertTrue(any(S.chance(e) is None for e in self.linee))
+
+    def test_pescate_diverse_con_la_stessa_giocata(self):
+        with S.config_file(self.cfg):
+            _, giocate = S.candidates(S.Here, S.beam(S.Here, width=8, budget=600)[0], 1); (es,), _ = S.shuffles(S.Here, giocate, 6, 5, 200)
+        presa = [next(s for s in e["steps"] if "luck" in s) for e in es]; self.assertEqual({s["code"] for s in presa}, {c("Pot of Duality")})
+        self.assertGreater(len({tuple(x for _, x in s["res"]) for s in presa}), 2)
+
+class Ordine(unittest.TestCase):
+    """Due ordini portano allo stesso campo: si consiglia quello che regge meglio contro le handtrap vere.
+    Macchina Tombola per prima lascia che Droll fermi Scudo; con Scudo per primo Droll arriva quando Ankh è già in mano."""
+    SCUDO, TOMBOLA = c("Shield of the Millennium Dynasty"), c("Bingo Machine, Go!!!")
+    MAZZO = {"main": [c(n) for n in ("Left Leg of the Forbidden One", "Right Leg of the Forbidden One", "Left Arm of the Forbidden One", "Right Arm of the Forbidden One", "Exodia the Forbidden One",
+                                     *["Millennium Ankh"] * 3, *["Heart of the Blue-Eyes"] * 3, "Exxod Fires of Rage", *["Elemental HERO Neos"] * 3)],
+             "extra": [c("The Unstoppable Exodia Incarnate")] * 2, "weights": {}}
+    MANO = ["Bingo Machine, Go!!!", "Shield of the Millennium Dynasty", "Elemental HERO Neos"]
+
+    def test_prima_la_mossa_che_spegne_droll(self):
+        e = S.solve(configura(self.MANO, self.MAZZO))["lines"][0]; self.assertEqual(e["steps"][0]["code"], self.SCUDO)
+        droll = [b["v"] for b in e["branches"] if b["card"] == E.DROLL]; self.assertTrue(droll); self.assertGreater(min(droll), e["v"] - .5)
+
+    def test_tutti_gli_ordini_danno_una_linea_vera(self):
+        with S.config_file(configura(self.MANO, self.MAZZO)) as path:
+            e = max(S.beam(S.Here, width=8, budget=1500)[0], key=lambda e: len({s["code"] for s in e["steps"]} & {self.SCUDO, self.TOMBOLA}) * 100 + e["v"]); e["seed"] = 7; altri = S.reorders(S.Here, [e]); self.assertTrue(altri)
+            self.assertGreater(len({S.threatened(x) for x in altri} - {S.threatened(e)}), 0)
+            for x in altri: self.assertEqual(S.trace(x["prefix"])["v"], x["v"])
+
+    def test_handtrap_che_non_ci_si_aspetta(self):
+        """A zero non si prova; senza nessuna handtrap la linea vale quanto il suo campo."""
+        r = S.solve(configura(self.MANO, self.MAZZO, usage={E.ASH: 1, E.DROLL: 0})); self.assertEqual({b["card"] for e in r["lines"] for b in e["branches"]}, {E.ASH})
+        for e in S.solve(configura(self.MANO, self.MAZZO, usage={}))["lines"]: self.assertEqual((e["branches"], e["expected"]), ([], e["v"]))
 
 class Mazzo(unittest.TestCase):
     def test_misura(self): self.assertEqual((len(ESEMPIO["main"]), len(ESEMPIO["extra"])), (40, 15))

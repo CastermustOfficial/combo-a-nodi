@@ -21,6 +21,7 @@ export const img = (c, classe = "") => `<img class="carta ${classe}" src="/img/$
 export const bottoneCarta = (c, classe = "", altro = "") => `<button class="nuda ${classe}" data-info="${c}" title="${esc(nome(c))}" ${altro}>${img(c)}</button>`;
 
 export const num = (n, d = 1) => n.toLocaleString("it-IT", { minimumFractionDigits: d, maximumFractionDigits: d });
+export const percento = u => Math.round(u * 100);
 export const conta = a => { const m = new Map; a.forEach(c => m.set(c, (m.get(c) || 0) + 1)); return [...m] };
 export const di = t => $("msg").textContent = t;
 export const memoria = {

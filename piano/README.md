@@ -10,6 +10,8 @@
 - [x] Nibiru: conto delle evocazioni, avviso sulla quinta, seconda strada (versione 0.2.0)
 - [x] Statistica su molte mani e confronto tra due versioni del mazzo (versione 0.2.0)
 - [x] Ricerca più veloce: duelli tenuti aperti e cache degli stati uguali (versione 0.2.0)
+- [x] Pescate vere: mazzo mescolato e media su più pescate (versione 0.3.0)
+- [x] Ordine delle mosse provato contro ogni handtrap, pesata per quanto è giocata (versione 0.3.0)
 
 ## Da fare, in ordine
 

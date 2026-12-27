@@ -64,3 +64,17 @@ Storico degli errori commessi. Non si cancella niente: si aggiunge in fondo.
 - **Come ce ne siamo accorti**: nella prima statistica su 100 mani Stratos risultava la carta peggiore del mazzo di esempio.
 - **Correzione**: i pesi sono dieci volte più piccoli. Sulle stesse 40 mani il campo medio passa da 12,29 a 12,91 e quelle che fanno campo da 24 a 30.
 - **Regola**: uno spareggio non deve mai pesare più della differenza che spareggia. Prova: `test_non_rinuncia_a_una_ricerca`.
+
+## 10. Il mazzo non veniva mai mescolato
+
+- **Cosa è successo**: il motore riceve le carte nell'ordine dell'elenco e non le mescola da solo. Chi pescava senza aver prima cercato una carta trovava sempre le ultime dell'elenco, e la statistica ereditava lo stesso difetto.
+- **Come ce ne siamo accorti**: l'autore ha visto Giara della Prodigalità pescare due copie della stessa carta, l'ultima del suo elenco.
+- **Correzione**: il mazzo si mescola prima di cominciare. In più, una linea che pesca non si giudica più dalla pescata che la ricerca ha già visto, ma dalla media di più mescolate.
+- **Regola**: quando un risultato dipende dal caso si controlla che il caso ci sia davvero. Prove: `test_il_mazzo_e_mescolato` e `Pescate`.
+
+## 11. Il programma consigliava di esporsi a Droll senza motivo
+
+- **Cosa è successo**: con Macchina Tombola e Scudo della Dinastia del Millennio in mano consigliava prima Macchina Tombola. Droll in risposta portava il campo da 21,5 a 8,0. Con Scudo per primo il campo vale 20,7 e Droll non toglie niente.
+- **Come ce ne siamo accorti**: l'ha segnalato l'autore, che gioca Scudo per primo.
+- **Correzione**: di due ordini che portano allo stesso campo la ricerca ne teneva uno solo, scelto prima di provare le handtrap. Ora gli ordini diversi si provano davvero, e ogni perdita pesa quanto è probabile quella handtrap.
+- **Regola**: una scelta tra due linee si fa dopo averle provate, non con una stima fatta prima. Prova: `test_prima_la_mossa_che_spegne_droll`.

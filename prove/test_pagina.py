@@ -96,9 +96,27 @@ class Pagina(unittest.TestCase):
     def test_nastro_largo_quanto_il_campo(self):
         """All'ultima carta il nastro è spesso in proporzione al valore finale."""
         self.linea("E - Emergency Call", "Elemental HERO Liquid Soldier", "Polymerization")
-        alto = self.p.evaluate("document.querySelector('#wires path').getBBox().height"); L = self.p.evaluate("stato.res.lines")
-        m = max(v for l in L for v in [l["v"], *(s["v"] for s in l["steps"]), *(b["v"] for b in l["branches"])]); g = max(L[0]["v"], L[0]["start"], *(s["v"] for s in L[0]["steps"]))
+        alto = self.p.evaluate("document.querySelector(`#wires path[fill='var(--lapis)']`).getBBox().height"); L = self.p.evaluate("stato.res.lines")
+        m = max(v for l in L for v in [l["v"], l.get("chance", {}).get("max", 0), *(s["v"] for s in l["steps"]), *(b["v"] for b in l["branches"])]); g = max(L[0]["v"], L[0]["start"], *(s["v"] for s in L[0]["steps"]))
         self.assertAlmostEqual(alto, max(5, g / m * 116), delta=1.5)
+
+    def test_pescata(self):
+        """La giocata che pesca dice la media e gli estremi, e le copie uguali non si ripetono."""
+        self.linea("Pot of Duality", "Solemn Judgment", "Ash Blossom & Joyous Spring", "Elemental HERO Neos")
+        i, L = next((i, L) for i, L in enumerate(self.p.evaluate("stato.res.lines")) if "chance" in L); self.p.click("#tabs [data-l='%d']" % i)
+        t = self.p.inner_text("#mf"); it = lambda v: ("%.1f" % v).replace(".", ","); self.assertIn("su %d pescate va da %s a %s" % (L["chance"]["n"], it(L["chance"]["min"]), it(L["chance"]["max"])), t.replace("\n", " "))
+        self.assertEqual(self.p.locator(".nodo:not(.ramo) .caso").count(), 1); self.assertEqual(self.p.locator("#wires path[fill='var(--lapis-chiaro)']").count(), 1)
+
+    def test_molte_carte_diventano_miniature(self):
+        r = self.p.evaluate("""async () => { const { ottiene } = await import('/grafo.js'); const [a, b, c] = stato.deck.main.filter((x, i, l) => l.indexOf(x) === i);
+          return [ottiene({ res: [['ban', a], ['ban', b], ['ban', c], ['ban', c], ['draw', a], ['draw', a]] }), ottiene({ res: [['hand', a]] })] }""")
+        self.assertIn("Bandisci 4 carte", r[0]); self.assertEqual(r[0].count("Peschi"), 1); self.assertIn("2 ", r[0].split("Peschi")[1]); self.assertNotIn("mucchio", r[1])
+
+    def test_handtrap_attese(self):
+        D = app.E.DROLL; self.p.click("#apriattese"); self.p.fill("[data-attesa='%d']" % D, "0"); self.p.click("#fineattese"); self.p.reload(); self.p.wait_for_selector("#deck .pezzo")
+        self.linea("E - Emergency Call", "Elemental HERO Liquid Soldier", "Polymerization"); carte = {b["card"] for L in self.p.evaluate("stato.res.lines") for b in L["branches"]}
+        self.assertIn(app.E.ASH, carte); self.assertNotIn(D, carte)
+        self.p.click("#apriattese"); self.p.click("#ripristina"); self.assertEqual(self.p.input_value("[data-attesa='%d']" % D), "80"); self.p.click("#fineattese")
 
     def test_quinta_evocazione(self):
         """Il nodo della quinta evocazione, e solo quello, avverte che può entrare Nibiru."""
@@ -114,7 +132,7 @@ class Pagina(unittest.TestCase):
         self.p.click("[data-vista='statistiche']"); self.p.evaluate("document.querySelector('#quante').innerHTML = '<option>10</option>'")
 
     def test_statistica(self):
-        self.simula(); self.p.click("#simula"); self.p.wait_for_function("document.querySelector('#msgsim').textContent.startsWith('Fatto')", timeout=300000)
+        self.simula(); self.p.click("#simula"); self.p.wait_for_function("document.querySelector('#msgsim').textContent.startsWith('Fatto')", timeout=500000)
         t = self.p.inner_text("#verdetto .verdetto"); m = re.match(r"Su 10 mani, (\d+) \(\d+%\) fanno campo e (\d+) \(\d+%\) reggono", t); self.assertTrue(m, t)
         self.p.click("#tuttemani summary"); self.p.wait_for_selector("#tuttemani tbody tr"); self.assertEqual(self.p.locator("#tuttemani tbody tr").count(), 10)
         righe = self.p.evaluate("[...document.querySelectorAll('#tuttemani tbody tr')].map(r => [...r.querySelectorAll('td.n')].slice(0, 2).map(x => +x.textContent.replace(',', '.')))")
@@ -127,7 +145,7 @@ class Pagina(unittest.TestCase):
     def test_confronto_con_uno_scambio(self):
         vecchia, nuova = c("Pot of Duality"), c("Pot of Prosperity"); self.simula(); self.p.select_option("#contro", "*")
         self.p.fill(".scambio input[type=number]", "2"); self.p.select_option(".scambio select", str(vecchia)); self.p.fill(".scambio .trova input", "Giara della Prosperità"); self.p.click(".scambio [data-metti='%d']" % nuova)
-        self.p.click("#simula"); self.p.wait_for_function("document.querySelector('#msgsim').textContent.startsWith('Fatto')", timeout=300000)
+        self.p.click("#simula"); self.p.wait_for_function("document.querySelector('#msgsim').textContent.startsWith('Fatto')", timeout=500000)
         self.assertEqual(self.p.locator(".confronto tbody tr").count(), 4); self.assertEqual(self.p.locator(".barre svg").count(), 2)
         self.p.click("#usa"); m = self.p.evaluate("stato.deck.main"); self.assertEqual((m.count(vecchia), m.count(nuova), len(m)), (ESEMPIO["main"].count(vecchia) - 2, 2, len(ESEMPIO["main"])))
 

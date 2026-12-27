@@ -13,15 +13,38 @@ Anche i rischi vengono dal motore. L'avversario ha in mano Fioritura di Cenere, 
 1. Da ogni decisione di Main Phase si provano tutte le scelte. Si tengono le situazioni migliori (16 con la precisione normale) e si riparte da quelle.
 2. Ogni situazione si raggiunge rigiocando il duello dall'inizio, perché il motore non sa copiare un duello in corso. Il duello resta però aperto finché la strada è una sola: si riparte da capo soltanto per le alternative.
 3. Per ogni mossa che può essere fermata si rigioca la linea, si usa davvero quella carta contro il giocatore e si cerca di nuovo da lì.
-4. La linea consigliata ha il punteggio `0,55 × campo + 0,45 × campo nel caso peggiore`. A parità di campo vince l'ordine che lascia meno occasioni all'avversario; il peso di questo spareggio è al massimo 0,17 punti a mossa.
+4. Prima di scegliere, le linee migliori si provano anche in altri ordini: si anticipano una, due o tre mosse di fila, se così cambia chi si espone per primo. Serve perché, di due ordini che portano allo stesso campo, la ricerca ne tiene uno solo.
+5. La linea consigliata è quella con il **valore atteso** più alto: il campo finale, meno quello che si perde con ogni handtrap usata nel momento peggiore, pesato per la probabilità di trovarsela contro. A parità vince l'ordine che lascia meno occasioni all'avversario.
 
-I pesi 0,55 e 0,45 sono una scelta, non una misura: vanno calibrati quando ci saranno risultati di partite vere.
+**Quanto è probabile una handtrap.** Si parte da quanto è giocata in Master Duel ai ranghi più alti, dalla [rilevazione del 4 dicembre 2026](https://www.masterduelmeta.com/articles/news/december-04-2026/card-usage-update/): Fioritura e Droll oltre l'80%, Impermanenza oltre il 40%, Ghost Ogre oltre il 30%, Effect Veiler oltre il 25%. I valori di partenza sono 90, 80, 55, 35 e 20: il 55 mette insieme Impermanenza ed Effect Veiler, che fermano le stesse mosse, e il 20 di Nibiru è una stima, perché in quell'elenco non compare. Ognuno si moltiplica per 33,8%, la probabilità di avere almeno una di 3 copie tra 5 carte su 40. Nella pagina si possono cambiare.
 
-**Un esempio di seconda strada.** Mazzo di esempio, mano con E - Emergenza, Rinforzi dell'Esercito, Soldato Liquido, Polimerizzazione e Giudizio Solenne: se Fioritura ferma E - Emergenza, la ricerca passa a Rinforzi dell'Esercito e il campo vale ancora 14,5, contro 13,4 senza interruzione. Vale di più solo perché le due strade pescano carte diverse con Soldato Liquido: le pescate sono il primo motivo per non fidarsi di una differenza piccola tra due linee.
+**Un esempio di ordine.** Mano con Macchina Tombola, Scudo della Dinastia del Millennio e Necrovalle:
+
+| Prima mossa | Campo | Con Fioritura | Con Droll | Con Ghost Ogre |
+|---|---|---|---|---|
+| Macchina Tombola | 21,5 | 19,2 | 8,0 | 18,7 |
+| Scudo | 20,7 | 18,4 | 20,7 | 17,9 |
+
+Scudo per primo costa 0,8 punti e rende inutile Droll, perché quando può entrare Ankh del Millennio è già in mano.
+
+**Un esempio di seconda strada.** Mazzo di esempio, mano con E - Emergenza, Rinforzi dell'Esercito, Soldato Liquido, Polimerizzazione e Giudizio Solenne: se Fioritura ferma E - Emergenza, la ricerca passa a Rinforzi dell'Esercito e il campo scende solo da 13,3 a 13,0.
+
+## Le pescate
+
+Il motore non mescola il mazzo da solo: lo fa il programma prima di cominciare, con un seme fisso, così la stessa mano dà sempre lo stesso risultato.
+
+Mescolare non basta. La ricerca prova tutte le strade e vede già le carte che pescherà, quindi sceglierebbe la pescata quando è fortunata. Per questo:
+
+1. Il programma riconosce dove comincia il caso: una pescata, carte rivelate dalla cima del mazzo, carte prese a caso, monete e dadi. Una ricerca non conta, e nemmeno una scelta a caso tra carte uguali.
+2. Le scelte fatte fin lì restano, il mazzo si mescola in 6 modi nuovi (4 con la precisione rapida, 10 con l'accurata) e il seguito si cerca di nuovo ogni volta. La pescata della ricerca iniziale non entra nella media.
+3. La giocata vale la media. Nel grafo si vede la pescata più vicina alla media, con il minimo e il massimo.
+4. Accanto resta la linea migliore senza pescare, quando è tra le prime.
+
+Nella simulazione le mescolate di prova sono 3. Se la giocata che pesca conviene in media, per quella mano vale la prima delle tre, non la migliore.
 
 ## Dove andava il tempo
 
-Misure del 26/12/2026 con un solo processo.
+Misure del 26/12/2026 con un solo processo, prima della versione 0.3.0: il mazzo non era ancora mescolato, e i valori dei campi non si confrontano con quelli di oggi.
 
 1. Circa il 70% del tempo serviva a creare i duelli, non a giocarli. Per questo sono arrivati prima i duelli tenuti aperti, un mazzo avversario di 10 carte invece di 30 e un gestore della memoria fatto apposta per gli script. A parità di risultato la mano dell'esempio è passata da 8,1 a 5,4 secondi.
 2. Gli stati uguali raggiunti in ordine diverso sono dal 25 al 35% e la ricerca li scartava già. Mancava lo stesso controllo sulle seconde strade: ora, se due interruzioni portano allo stesso stato, il seguito si cerca una volta sola e poi si rigioca per verifica. In tre mani di prova le ricerche passano da 25 a 18, da 18 a 11 e da 22 a 11.
@@ -40,7 +63,7 @@ Il programma conta le Evocazioni Normali e Speciali del turno, come fa la carta.
 - **Margine delle quote**: intervallo di Wilson al 95%, che resta valido anche con poche mani e quote vicine a 0 o a 100.
 - **Confronto**: ogni posto del mazzo riceve un numero a caso che dipende solo dal posto e dalla mano. Due versioni pescano quindi le stesse carte, tranne quelle cambiate, e il caso pesa molto meno. Il margine è 1,96 volte l'errore standard delle differenze mano per mano.
 
-**Misura.** 100 mani del mazzo di esempio, precisione rapida: 74 fanno campo, 26 sono brick, 6 reggono la peggiore interruzione. Campo medio 13,0, che scende a 8,3. Con un solo processo servono circa 4 minuti.
+**Misura** del 27/12/2026. 100 mani del mazzo di esempio, precisione rapida: 70 fanno campo, 30 sono brick, 6 reggono la peggiore interruzione. Campo medio 12,3, che scende a 8,2. Con un solo processo servono circa 9 minuti: provare gli ordini e le pescate ha raddoppiato il lavoro per ogni mano.
 
 ## Come riconosce le carte in uno screenshot
 

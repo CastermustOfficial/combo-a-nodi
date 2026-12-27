@@ -1,6 +1,6 @@
 """Le regole che contano per i rischi: chi può rispondere a quale mossa, secondo il motore vero."""
 import unittest
-from comune import c, configura
+from comune import ESEMPIO, c, configura
 import engine as E, search as S
 
 EMERGENZA, POLIMERIZZAZIONE = c("E - Emergency Call"), c("Polymerization")
@@ -27,5 +27,25 @@ class Rischi(unittest.TestCase):
         self.assertTrue(fermata.get("negated")); self.assertEqual(fermata["res"], [])
 
     def test_nessun_errore_negli_script(self): self.assertEqual(E.LOGS, [])
+
+class Caso(unittest.TestCase):
+    """Il mazzo è mescolato davvero, e il programma sa da dove conta il caso."""
+    def mazzo(self, seme):
+        d = E.Duel([ESEMPIO["main"][0]], ESEMPIO["main"][1:], ESEMPIO["extra"], seme); d.advance(); r = [x for x, _ in d.snapshot()[E.DECK]]; d.close(); return r
+
+    def test_il_mazzo_e_mescolato(self):
+        ordini = [self.mazzo(s) for s in range(60)]
+        for o in ordini: self.assertEqual(sorted(o), sorted(ESEMPIO["main"][1:]))
+        self.assertEqual(len({tuple(o) for o in ordini}), 60); self.assertGreater(len({o[-1] for o in ordini}), 10)      # la carta in cima cambia
+        ultima = ESEMPIO["main"][-1]; self.assertLess(sum(o[-1] == ultima for o in ordini), 15)                            # e non è sempre l'ultima dell'elenco
+
+    def test_stesso_seme_stesso_ordine(self): self.assertEqual(self.mazzo(5), self.mazzo(5))
+
+    def test_una_ricerca_non_e_caso_una_pescata_si(self):
+        with S.config_file(configura(["E - Emergency Call", "Pot of Duality"])):
+            viste = {}
+            for e in S.beam(S.Here, width=8, budget=600)[0]:
+                for s in e["steps"]: viste.setdefault(s["code"], set()).add("luck" in s)
+        self.assertEqual(viste[EMERGENZA], {False}); self.assertEqual(viste[c("Pot of Duality")], {True})
 
 if __name__ == "__main__": unittest.main()

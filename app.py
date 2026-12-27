@@ -134,12 +134,17 @@ def start(work):
     threading.Thread(target=run, args=(JOBS[i], work), daemon=True).start()
     return {"id": i}
 
+def usage(b):
+    """Quanto spesso ci si aspetta ogni handtrap, da 0 a 1. Senza indicazioni valgono i dati di partenza."""
+    u = {int(k): max(0., min(1., float(v))) for k, v in (b.get("usage") or {}).items()}
+    return {c: u.get(c, p) for c, p in S.USAGE.items()}
+
 def solve(b):
     hand, deck = [int(c) for c in b["hand"]], [int(c) for c in b["main"]]
     for c in hand:
         if c in deck: deck.remove(c)
-    w, bud = {"rapida": (8, 1500), "normale": (16, 5000), "accurata": (64, 40000)}.get(b.get("depth"), (16, 5000))
-    cfg = dict(hand=hand, deck=deck, extra=[int(c) for c in b["extra"]], seed=int(b.get("seed", 7)), width=w, budget=bud, lines=3,
+    w, bud, mesc = {"rapida": (8, 1500, 4), "normale": (16, 5000, 6), "accurata": (64, 40000, 10)}.get(b.get("depth"), (16, 5000, 6))
+    cfg = dict(hand=hand, deck=deck, extra=[int(c) for c in b["extra"]], seed=int(b.get("seed", 7)), width=w, budget=bud, lines=3, shuffles=mesc, usage=usage(b),
                weights={int(k): [float(x) for x in v] for k, v in b.get("weights", {}).items()})
     def work(progress):
         r = S.solve(cfg, progress); r["cards"] = {c: info(c) for c in cards_in(r["lines"], set(hand)) if E.row(c)}
@@ -151,7 +156,7 @@ def simulate(b):
     n = max(10, min(1000, int(b.get("n", 100))))
     if any(len(d["main"]) < 5 for d in decks): raise ValueError("servono almeno 5 carte nel Main Deck")
     def work(progress):
-        r = S.simulate(decks, n, int(b.get("seed", 1)), progress)
+        r = S.simulate(decks, n, int(b.get("seed", 1)), progress, usage(b))
         codes = {c for h in r["hands"] for x in h for c in x["hand"] + x["field"] + [x["by"], x["at"]] if c}
         r["cards"] = {c: info(c) for c in codes if E.row(c)}
         return r
@@ -180,6 +185,7 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/cards": return self.out([info(c) for c in find(q.get("q", [""])[0])])
             if u.path == "/api/info": return self.out([info(int(c)) for c in q.get("ids", [""])[0].split(",") if c.isdigit() and E.row(int(c))])
             if u.path == "/api/decks": return self.out(deck_names())
+            if u.path == "/api/usage": return self.out(S.USAGE)
             if u.path == "/api/deck":
                 return self.out(json.loads(read(deck_path(q["name"][0])[1])))
             if u.path == "/api/job":
