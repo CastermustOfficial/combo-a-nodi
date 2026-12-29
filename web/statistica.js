@@ -1,6 +1,7 @@
 /* La prova su molte mani: quante fanno campo, quante reggono un'interruzione, e due versioni del mazzo a confronto sulle stesse mani. */
-import { $, C, breve, calcola, conta, esc, ferma, img, impara, nome, num, stato } from "/comune.js";
-import { cerca, disegna as disegnaMazzo } from "/mazzo.js";
+import { $, C, api, breve, calcola, conta, errata, esc, ferma, img, impara, nome, num, spiega, stato } from "/comune.js";
+import { scrivi, t } from "/lingua.js";
+import { cerca, disegna as disegnaMazzo, nomeMazzo } from "/mazzo.js";
 import { trova } from "/grafo.js";
 
 let prova = null, soglia = null, scelta = false, scambi = [], quante = 60, gira = false;
@@ -27,31 +28,31 @@ window.conti = { wilson, coppie, sogliaBase };
 /* ---------- comandi ---------- */
 $("statistiche").innerHTML = `
   <form class="prova" id="prova">
-    <label>Mani da simulare<select id="quante"><option>100</option><option>300</option><option>1000</option></select></label>
-    <label>Confronta con<select id="contro"></select></label>
-    <button class="forte" id="simula">Simula</button><button type="button" id="fermasim" hidden>Annulla</button>
+    <label><span data-t="mani_simulare"></span><select id="quante"><option>100</option><option>300</option><option>1000</option></select></label>
+    <label><span data-t="confronta"></span><select id="contro"></select></label>
+    <button class="forte" id="simula" data-t="simula"></button><button type="button" id="fermasim" hidden data-t="annulla"></button>
     <p id="msgsim" role="status"></p>
   </form>
   <div id="scambi" hidden></div>
-  <div id="vuotosim"><h2 class="verdetto">Quanto spesso funziona questo mazzo?</h2><p>Il programma pesca tante mani diverse, gioca il primo turno di ognuna e poi prova a fermarla nel punto peggiore. Con un confronto, le due versioni pescano le stesse mani: cambiano solo le carte scambiate.</p></div>
+  <div id="vuotosim"><h2 class="verdetto" data-t="sim_titolo"></h2><p data-t="sim_testo"></p></div>
   <div id="esito" hidden><div id="verdetto"></div><div id="grafici"></div>
-    <label class="soglia">Una mano fa campo se costruisce almeno <output id="valsoglia"></output><input type="range" id="soglia" min="0.5" step="0.5"></label>
+    <label class="soglia"><span data-t="soglia"></span> <output id="valsoglia"></output><input type="range" id="soglia" min="0.5" step="0.5"></label>
     <div id="tabelle"></div></div>`;
 const suggerimento = Object.assign(document.createElement("div"), { id: "suggerimento", hidden: true }); document.body.append(suggerimento);
 
 function sceltaConfronto() {
   const prima = $("contro").value, altri = [...$("decks").options].map(o => o.value).filter(n => n !== $("decks").value);
-  $("contro").innerHTML = `<option value="">Nessun confronto</option><option value="*">Lo stesso mazzo con qualche scambio</option>` + altri.map(n => `<option value="m:${esc(n)}">${esc(n)}</option>`).join("");
+  $("contro").innerHTML = `<option value="">${t("nessun_confronto")}</option><option value="*">${t("stesso_scambi")}</option>` + altri.map(n => `<option value="m:${esc(n)}">${esc(nomeMazzo(n))}</option>`).join("");
   if ([...$("contro").options].some(o => o.value === prima)) $("contro").value = prima;
 }
 $("contro").onchange = () => { if ($("contro").value === "*" && !scambi.length) scambi.push({ n: 1, togli: 0, metti: 0 }); disegnaScambi() };
 function disegnaScambi() {
   $("scambi").hidden = $("contro").value !== "*"; if ($("scambi").hidden) return;
   const { deck } = stato, voci = conta([...deck.main, ...deck.extra]);
-  $("scambi").innerHTML = scambi.map((s, i) => `<div class="scambio" data-s="${i}">Togli <input type="number" min="1" max="3" value="${s.n}" aria-label="Quante copie">
-    <select aria-label="Carta da togliere"><option value="0">niente</option>${voci.map(([c, n]) => `<option value="${c}" ${c === s.togli ? "selected" : ""}>${esc(nome(c))} (${n})</option>`).join("")}</select>
-    e metti <span class="trova"><input aria-label="Carta da mettere" placeholder="Cerca per nome" value="${s.metti ? esc(nome(s.metti)) : ""}"><span class="elenco" hidden></span></span>
-    <button type="button" class="lieve" data-togli>Rimuovi</button></div>`).join("") + `<div><button type="button" id="altro">Aggiungi uno scambio</button></div>`;
+  $("scambi").innerHTML = scambi.map((s, i) => `<div class="scambio" data-s="${i}">${t("togli")} <input type="number" min="1" max="3" value="${s.n}" aria-label="${t("quante_copie")}">
+    <select aria-label="${t("carta_togliere")}"><option value="0">${t("niente")}</option>${voci.map(([c, n]) => `<option value="${c}" ${c === s.togli ? "selected" : ""}>${esc(nome(c))} (${n})</option>`).join("")}</select>
+    ${t("e_metti")} <span class="trova"><input aria-label="${t("carta_mettere")}" placeholder="${t("cerca_nome")}" value="${s.metti ? esc(nome(s.metti)) : ""}"><span class="elenco" hidden></span></span>
+    <button type="button" class="lieve" data-togli>${t("rimuovi")}</button></div>`).join("") + `<div><button type="button" id="altro">${t("aggiungi_scambio")}</button></div>`;
 }
 let attesa;
 $("scambi").addEventListener("input", e => {
@@ -60,7 +61,7 @@ $("scambi").addEventListener("input", e => {
   else if (e.target.tagName === "SELECT") s.togli = +e.target.value;
   else {
     s.metti = 0; clearTimeout(attesa);
-    attesa = setTimeout(async () => { const l = await cerca(e.target.value), q = r.querySelector(".elenco"); q.hidden = !l.length; q.innerHTML = l.slice(0, 7).map(c => `<button type="button" data-metti="${c.id}">${img(c.id)}${esc(c.name)}</button>`).join("") }, 220);
+    attesa = setTimeout(async () => { const l = await cerca(e.target.value), q = r.querySelector(".elenco"); q.hidden = !l.length; q.innerHTML = l.slice(0, 7).map(c => `<button type="button" data-metti="${c.id}">${img(c.id)}${esc(nome(c.id))}</button>`).join("") }, 220);
   }
 });
 $("scambi").addEventListener("click", e => {
@@ -72,33 +73,34 @@ $("scambi").addEventListener("click", e => {
 export function variante(deck, lista) {
   const main = deck.main.slice(), extra = deck.extra.slice(); let fatti = 0;
   for (const { n, togli, metti } of lista) for (let k = 0; k < n; k++) {
-    if (togli) { const a = main.includes(togli) ? main : extra, i = a.indexOf(togli); if (i < 0) throw Error(`Nel mazzo non ci sono abbastanza copie di ${nome(togli)}.`); a.splice(i, 1); fatti++ }
-    if (metti) { const a = C[metti].extra ? extra : main; if (a.filter(c => c === metti).length >= 3) throw Error(`Così avresti più di 3 copie di ${nome(metti)}.`); a.push(metti); fatti++ }
+    if (togli) { const a = main.includes(togli) ? main : extra, i = a.indexOf(togli); if (i < 0) throw errata(() => t("poche_copie", nome(togli))); a.splice(i, 1); fatti++ }
+    if (metti) { const a = C[metti].extra ? extra : main; if (a.filter(c => c === metti).length >= 3) throw errata(() => t("troppe_copie", nome(metti))); a.push(metti); fatti++ }
   }
-  if (!fatti) throw Error("Scegli almeno una carta da togliere o da mettere.");
+  if (!fatti) throw errata(() => t("scegli_scambio"));
   return { name: deck.name, main, extra, weights: deck.weights };
 }
 const firma = d => JSON.stringify([d.main, d.extra, d.weights]);
 
 /* ---------- simulazione ---------- */
-const diSim = t => $("msgsim").textContent = t;
+const diSim = f => scrivi($("msgsim"), f);
+const nomeDi = j => prova.scambi && j ? t("variante") : nomeMazzo(prova.nomi[j]) || t("il_tuo_mazzo");
 $("prova").onsubmit = async e => {
   e.preventDefault(); if (gira) return;
   const { deck } = stato, n = +$("quante").value, contro = $("contro").value; let altro = null, nomeB = "";
   try {
-    if (contro === "*") { altro = variante(deck, scambi); nomeB = "Variante" } else if (contro) { nomeB = contro.slice(2); altro = { weights: {}, ...await (await fetch("/api/deck?name=" + encodeURIComponent(nomeB))).json() }; await impara([...altro.main, ...altro.extra]) }
-  } catch (x) { return diSim(x.message) }
+    if (contro === "*") { altro = variante(deck, scambi); nomeB = "" } else if (contro) { nomeB = contro.slice(2); altro = { weights: {}, ...await api("/api/deck?name=" + encodeURIComponent(nomeB)) }; await impara([...altro.main, ...altro.extra]) }
+  } catch (x) { return diSim(() => spiega(x)) }
   const mazzi = [deck, ...(altro ? [altro] : [])].map(d => ({ name: d.name, main: d.main.slice(), extra: d.extra.slice(), weights: { ...d.weights } }));
-  prova = { n, mazzi, nomi: [deck.name || "Il mazzo", nomeB], mani: [[], []], firma: firma(deck), finita: false, scambi: contro === "*" }; if (!scelta) soglia = null; quante = 60;
-  gira = true; $("simula").disabled = true; $("fermasim").hidden = false; diSim("Avvio il motore…"); const inizio = Date.now();
+  prova = { n, mazzi, nomi: [deck.name, nomeB], mani: [[], []], firma: firma(deck), finita: false, scambi: contro === "*" }; if (!scelta) soglia = null; quante = 60;
+  gira = true; $("simula").disabled = true; $("fermasim").hidden = false; diSim(() => t("avvio")); const inizio = Date.now();
   try {
     const r = await calcola("/api/simulate", { decks: mazzi.map(({ main, extra, weights }) => ({ main, extra, weights })), n, seed: 1, usage: stato.attese }, p => {
       if (!p.stage) return; const fatte = p.deck * n + p.step, tutte = p.decks * n;
       prova.mani = [p.hands[0], p.hands[1] || []]; const s = (Date.now() - inizio) / 1000, manca = fatte > 4 ? Math.round(s / fatte * (tutte - fatte)) : 0;
-      diSim(`${fatte} mani su ${tutte}` + (manca > 1 ? `, ${manca > 90 ? Math.round(manca / 60) + " minuti" : manca + " secondi"} alla fine` : "")); esito();
+      diSim(() => t("avanzamento", fatte, tutte, manca)); esito();
     });
-    if (r) { prova.mani = [r.hands[0], r.hands[1] || []]; prova.finita = true; diSim(`Fatto in ${num(r.secs)} secondi.`); esito() } else diSim("Prova interrotta: è partito un altro calcolo.");
-  } catch (x) { diSim(x.message) }
+    if (r) { prova.mani = [r.hands[0], r.hands[1] || []]; prova.finita = true; diSim(() => t("fatto_in", num(r.secs))); esito() } else diSim(() => t("interrotta"));
+  } catch (x) { diSim(() => spiega(x)) }
   gira = false; $("simula").disabled = false; $("fermasim").hidden = true;
 };
 $("fermasim").onclick = ferma;
@@ -117,46 +119,51 @@ function esito() {
 }
 $("soglia").oninput = e => { scelta = true; soglia = +e.target.value; $("valsoglia").textContent = num(soglia); verdetto(); grafici(); if (prova.finita) tabelle() };
 
+/* La differenza tra due versioni in una frase, dopo m mani. Se non si vede ma sarebbe alla portata, dice quante mani servono per vederla. */
+export function quantoVale(d, m) {
+  const x = Math.abs(d.m); if (d.vera) return t("vantaggio", num(x - d.margine, 2), num(x + d.margine, 2)); if (!d.margine) return t("tutte_uguali");
+  return t("misurata", con(d.m, 2), num(d.margine, 2)) + (d.servono > m && d.servono <= 1000 ? t("servono", Math.ceil(d.servono / 100) * 100) : "");
+}
 function verdetto() {
   const [A, B] = prova.mani, n = A.length, k = A.filter(fa).length, r = A.filter(regge).length;
   if (B.length > 1) {
-    const d = coppie(A, B, h => h.v), [a, b] = prova.nomi.map(esc), m = B.length, meglio = d.m > 0 ? prova.scambi ? "La variante" : b : a, x = Math.abs(d.m), diverse = B.filter((h, i) => h.hand.join() !== A[i].hand.join()).length;
-    const righe = [["Mani che fanno campo", h => fa(h) ? 100 : 0, "%"], ["Mani che reggono la peggiore interruzione", h => regge(h) ? 100 : 0, "%"], ["Valore medio del campo", h => h.v, ""], ["Valore medio dopo la peggiore interruzione", h => h.worst, ""]].map(([t, f, u]) => {
-      const c = coppie(A, B, f), g = u ? 0 : 1; return `<tr><td>${t}</td><td class="n">${num(media(A.slice(0, m).map(f)), g)}${u}</td><td class="n">${num(media(B.map(f)), g)}${u}</td><td class="n">${con(c.m, g)} ± ${num(c.margine, g)}</td></tr>`;
+    const d = coppie(A, B, h => h.v), [a, b] = [0, 1].map(j => esc(nomeDi(j))), m = B.length, meglio = d.m > 0 ? prova.scambi ? t("la_variante") : b : a, x = Math.abs(d.m), diverse = B.filter((h, i) => h.hand.join() !== A[i].hand.join()).length;
+    const righe = [["t_campo", h => fa(h) ? 100 : 0, "%"], ["t_reggono", h => regge(h) ? 100 : 0, "%"], ["t_medio", h => h.v, ""], ["t_dopo", h => h.worst, ""]].map(([voce, f, u]) => {
+      const c = coppie(A, B, f), g = u ? 0 : 1; return `<tr><td>${t(voce)}</td><td class="n">${num(media(A.slice(0, m).map(f)), g)}${u}</td><td class="n">${num(media(B.map(f)), g)}${u}</td><td class="n">${con(c.m, g)} ± ${num(c.margine, g)}</td></tr>`;
     }).join("");
-    $("verdetto").innerHTML = `<h2 class="verdetto">${!d.vera ? `Su ${m} mani la differenza non si vede` : x < .5 ? `Quasi pari: ${meglio === "La variante" ? "la variante" : meglio} lascia un campo che vale ${num(x, 2)} in più` : `${meglio} fa meglio: il campo vale ${num(x)} in più a mano`}</h2>
-      <p>${d.vera ? `Con il margine d’errore, il vantaggio vero sta tra ${num(x - d.margine, 2)} e ${num(x + d.margine, 2)}.` : d.margine ? `La differenza misurata è ${con(d.m, 2)}, il margine d’errore ${num(d.margine, 2)}.` : "Tutte le mani finiscono allo stesso modo." + (d.servono > m && d.servono <= 1000 ? ` Se fosse vera, servirebbero circa ${Math.ceil(d.servono / 100) * 100} mani per confermarla.` : "")} ${prova.scambi ? `Lo scambio cambia ${diverse} mani iniziali su ${m}.` : ""}</p>
-      <table class="confronto"><thead><tr><th></th><th class="n">${a}</th><th class="n">${b}</th><th class="n">Differenza</th></tr></thead><tbody>${righe}</tbody></table>${prova.scambi && prova.finita ? `<p class="azioni"><button id="usa">Usa la variante</button></p>` : ""}`;
-    if ($("usa")) $("usa").onclick = () => { stato.deck = { ...prova.mazzi[1], name: stato.deck.name }; stato.hand = []; scambi = []; $("contro").value = ""; disegnaScambi(); disegnaMazzo(); diSim("Ora il mazzo è la variante. Premi Salva per tenerla.") };
+    $("verdetto").innerHTML = `<h2 class="verdetto">${!d.vera ? t("non_si_vede", m) : x < .5 ? t("quasi_pari", prova.scambi && d.m > 0 ? meglio[0].toLowerCase() + meglio.slice(1) : meglio, num(x, 2)) : t("fa_meglio", meglio, num(x))}</h2>
+      <p>${quantoVale(d, m)} ${prova.scambi ? t("scambio_cambia", diverse, m) : ""}</p>
+      <table class="confronto"><thead><tr><th></th><th class="n">${a}</th><th class="n">${b}</th><th class="n">${t("differenza")}</th></tr></thead><tbody>${righe}</tbody></table>${prova.scambi && prova.finita ? `<p class="azioni"><button id="usa">${t("usa_variante")}</button></p>` : ""}`;
+    if ($("usa")) $("usa").onclick = () => { stato.deck = { ...prova.mazzi[1], name: stato.deck.name }; stato.hand = []; scambi = []; $("contro").value = ""; disegnaScambi(); disegnaMazzo(); diSim(() => t("ora_variante")) };
     return;
   }
   const [lo, hi] = wilson(k, n).map(x => Math.round(x * 100));
-  $("verdetto").innerHTML = `<h2 class="verdetto">Su ${n} mani, ${quota(k, n)} fanno campo e ${quota(r, n)} reggono anche la peggiore interruzione</h2>
-    <p>Il campo vale in media ${num(media(A.map(h => h.v)))}, e ${num(media(A.map(h => h.worst)))} se l’avversario ti ferma nel punto peggiore. I brick sono ${quota(n - k, n)}. Con ${n} mani il margine è ampio: la quota vera di mani che fanno campo sta tra il ${lo}% e il ${hi}%.</p>`;
+  $("verdetto").innerHTML = `<h2 class="verdetto">${t("verdetto", n, quota(k, n), quota(r, n))}</h2>
+    <p>${t("verdetto_testo", num(media(A.map(h => h.v))), num(media(A.map(h => h.worst))), quota(n - k, n), n, lo, hi)}</p>`;
 }
 
 /* Una barra per mano, dalla più ricca alla più povera: chiaro quanto costruisce, pieno quanto resta dopo l'interruzione peggiore. */
 function grafici() {
   const serie = prova.mani.filter(m => m.length), alto = Math.max(4, ...serie.flat().map(fatto));
-  $("grafici").innerHTML = serie.map((m, j) => `<section class="grafico"><h3>${serie.length > 1 ? esc(prova.nomi[j]) : "Quanto costruisce ogni mano"}</h3>${j ? "" : `<div class="legenda"><span><i style="background:var(--lapis-chiaro)"></i>valore costruito</span><span><i style="background:var(--lapis)"></i>quello che resta dopo la peggiore interruzione</span></div>`}<div class="barre" data-j="${j}"></div></section>`).join("");
+  $("grafici").innerHTML = serie.map((m, j) => `<section class="grafico"><h3>${serie.length > 1 ? esc(nomeDi(j)) : t("quanto_costruisce")}</h3>${j ? "" : `<div class="legenda"><span><i style="background:var(--lapis-chiaro)"></i>${t("l_costruito")}</span><span><i style="background:var(--lapis)"></i>${t("l_resta")}</span></div>`}<div class="barre" data-j="${j}"></div></section>`).join("");
   serie.forEach((m, j) => barre($("grafici").querySelector(`[data-j="${j}"]`), m, j, alto));
 }
 function barre(dove, mani, j, alto) {
   const W = Math.max(280, dove.clientWidth), H = 236, sx = 34, giu = 30, su = 8, h = H - giu - su, ord = mani.slice().sort((a, b) => fatto(b) - fatto(a) || resta(b) - resta(a)), n = ord.length;
-  const passo = (W - sx) / n, vuoto = passo > 5 ? 2 : passo > 2.5 ? 1 : 0, y = v => su + h - Math.max(0, v) / alto * h, tacca = [1, 2, 5, 10, 20, 50].find(t => alto / t <= 5) || 100;
-  const colonne = f => ord.map((m, i) => { const t = y(f(m)), x = sx + i * passo, l = passo - vuoto, r = Math.min(4, l / 2, su + h - t); return t >= su + h - .5 ? "" : `M${x} ${su + h}V${t + r}q0 ${-r} ${r} ${-r}h${l - 2 * r}q${r} 0 ${r} ${r}V${su + h}z` }).join("");
+  const passo = (W - sx) / n, vuoto = passo > 5 ? 2 : passo > 2.5 ? 1 : 0, y = v => su + h - Math.max(0, v) / alto * h, tacca = [1, 2, 5, 10, 20, 50].find(x => alto / x <= 5) || 100;
+  const colonne = f => ord.map((m, i) => { const cima = y(f(m)), x = sx + i * passo, l = passo - vuoto, r = Math.min(4, l / 2, su + h - cima); return cima >= su + h - .5 ? "" : `M${x} ${su + h}V${cima + r}q0 ${-r} ${r} ${-r}h${l - 2 * r}q${r} 0 ${r} ${r}V${su + h}z` }).join("");
   const k = ord.filter(fa).length, taglio = sx + k * passo, tacche = []; for (let v = 0; v <= alto; v += tacca) tacche.push(v);
-  const sotto = [[sx, taglio, `${k} fanno campo`], [taglio, W, `${n - k} no`]].filter(([a, b, t]) => b - a > t.length * 6.6);
-  dove.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${k} mani su ${n} fanno campo. I valori di ogni mano sono nella tabella in fondo.">
+  const sotto = [[sx, taglio, t("fanno_campo", k)], [taglio, W, t("n_no", n - k)]].filter(([a, b, x]) => b - a > x.length * 6.6);
+  dove.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${t("grafico_aria", k, n)}">
     ${tacche.map(v => `<path d="M${sx} ${y(v)}H${W}" stroke="var(--linea)" stroke-width="1"/><text x="${sx - 8}" y="${y(v) + 4.5}" text-anchor="end">${v}</text>`).join("")}
     <path d="${colonne(fatto)}" fill="var(--lapis-chiaro)"/><path d="${colonne(resta)}" fill="var(--lapis)"/>
-    <path d="M${sx} ${y(soglia)}H${W}" stroke="var(--inchiostro)" stroke-width="1.5" stroke-dasharray="5 4"/><text x="${W}" y="${y(soglia) - 7}" text-anchor="end">fa campo da ${num(soglia)} in su</text>
-    ${sotto.map(([a, b, t]) => `<path d="M${a + 1} ${su + h + 6}H${b - 1}" stroke="var(--secondo)"/><text x="${(a + b) / 2}" y="${H - 5}" text-anchor="middle">${t}</text>`).join("")}
+    <path d="M${sx} ${y(soglia)}H${W}" stroke="var(--inchiostro)" stroke-width="1.5" stroke-dasharray="5 4"/><text x="${W}" y="${y(soglia) - 7}" text-anchor="end">${t("campo_da", num(soglia))}</text>
+    ${sotto.map(([a, b, x]) => `<path d="M${a + 1} ${su + h + 6}H${b - 1}" stroke="var(--secondo)"/><text x="${(a + b) / 2}" y="${H - 5}" text-anchor="middle">${x}</text>`).join("")}
     <rect class="mira" y="${su}" height="${h}" width="${Math.max(2, passo)}" fill="var(--inchiostro)" opacity="0"/><rect class="colpo" x="${sx}" y="0" width="${W - sx}" height="${H}"/></svg>`;
   const mira = dove.querySelector(".mira"), colpo = dove.querySelector(".colpo"), quale = e => { const b = colpo.getBoundingClientRect(); return Math.max(0, Math.min(n - 1, (e.clientX - b.left) / b.width * n | 0)) };
   colpo.onpointermove = e => {
     const i = quale(e), m = ord[i]; mira.setAttribute("x", sx + i * passo); mira.setAttribute("opacity", .14);
-    suggerimento.innerHTML = `<div class="fila">${m.hand.map(c => img(c)).join("")}</div>Costruisce <b>${num(fatto(m))}</b>, ne resta <b>${num(resta(m))}</b>${m.by ? `<br>La ferma ${esc(breve(m.by))} su ${esc(nome(m.at))}` : m.moves ? "<br>Nessuna interruzione la rallenta" : "<br>Nessuna giocata"}<br>Clicca per vedere la linea`;
+    suggerimento.innerHTML = `<div class="fila">${m.hand.map(c => img(c)).join("")}</div>${t("costruisce_resta", num(fatto(m)), num(resta(m)))}<br>${m.by ? t("la_ferma_su", esc(breve(m.by)), esc(nome(m.at))) : t(m.moves ? "nessuna_rallenta" : "nessuna_giocata")}<br>${t("clicca_linea")}`;
     suggerimento.hidden = false; const q = suggerimento.getBoundingClientRect(); suggerimento.style.left = Math.min(e.clientX + 16, innerWidth - q.width - 12) + "px"; suggerimento.style.top = Math.max(10, e.clientY - q.height - 14) + "px";
   };
   colpo.onpointerleave = () => { suggerimento.hidden = true; mira.setAttribute("opacity", 0) };
@@ -173,19 +180,19 @@ function tabelle() {
   const cambiate = B.length ? B.map((h, i) => ({ a: A[i], b: h, d: h.v - A[i].v })).filter(x => x.a.hand.join() !== x.b.hand.join()).sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 30) : [];
   const fila = h => `<div class="fila">${h.hand.map(c => img(c)).join("")}</div>`;
   $("tabelle").innerHTML = `
-    ${cambiate.length && prova.scambi ? `<section class="mani"><h3>Le mani che cambiano di più</h3><table><thead><tr><th>${esc(prova.nomi[0])}</th><th class="n">Campo</th><th>${esc(prova.nomi[1])}</th><th class="n">Campo</th><th class="n">Differenza</th></tr></thead><tbody>${cambiate.slice(0, 8).map(x => `<tr><td>${fila(x.a)}</td><td class="n">${num(x.a.v)}</td><td>${fila(x.b)}</td><td class="n">${num(x.b.v)}</td><td class="n">${con(x.d)}</td></tr>`).join("")}</tbody></table></section>` : ""}
+    ${cambiate.length && prova.scambi ? `<section class="mani"><h3>${t("cambiano")}</h3><table><thead><tr><th>${esc(nomeDi(0))}</th><th class="n">${t("campo")}</th><th>${esc(nomeDi(1))}</th><th class="n">${t("campo")}</th><th class="n">${t("differenza")}</th></tr></thead><tbody>${cambiate.slice(0, 8).map(x => `<tr><td>${fila(x.a)}</td><td class="n">${num(x.a.v)}</td><td>${fila(x.b)}</td><td class="n">${num(x.b.v)}</td><td class="n">${con(x.d)}</td></tr>`).join("")}</tbody></table></section>` : ""}
     <div class="colonne">
-      <section><h3>Che cosa resta in campo</h3><p>In quante mani ogni mostro c’è a fine turno.</p><table><thead><tr><th>Carta</th><th class="n">Mani</th></tr></thead><tbody>${campo.map(([c, k]) => `<tr>${cella(c)}<td class="n">${quota(k, n)}</td></tr>`).join("") || `<tr><td>Nessun mostro</td><td></td></tr>`}</tbody></table></section>
-      <section><h3>Chi ti ferma</h3><p>L’interruzione che fa più male a ogni mano. In ${quota(quinta, n)} mani arrivi alla quinta evocazione, quindi Nibiru può entrare.</p><table><thead><tr><th>Interruzione</th><th>Usata su</th><th class="n">Mani</th></tr></thead><tbody>${chi.map(([k, m]) => { const [b, a] = k.split("_").map(Number); return `<tr>${cella(b, breve(b))}<td>${esc(nome(a))}</td><td class="n">${quota(m, n)}</td></tr>` }).join("") || `<tr><td>Nessuna</td><td></td><td></td></tr>`}</tbody></table></section>
+      <section><h3>${t("resta_campo")}</h3><p>${t("resta_campo_testo")}</p><table><thead><tr><th>${t("carta")}</th><th class="n">${t("mani")}</th></tr></thead><tbody>${campo.map(([c, k]) => `<tr>${cella(c)}<td class="n">${quota(k, n)}</td></tr>`).join("") || `<tr><td>${t("nessun_mostro")}</td><td></td></tr>`}</tbody></table></section>
+      <section><h3>${t("chi_ferma")}</h3><p>${t("chi_ferma_testo", quota(quinta, n))}</p><table><thead><tr><th>${t("interruzione")}</th><th>${t("usata_su")}</th><th class="n">${t("mani")}</th></tr></thead><tbody>${chi.map(([k, m]) => { const [b, a] = k.split("_").map(Number); return `<tr>${cella(b, breve(b))}<td>${esc(nome(a))}</td><td class="n">${quota(m, n)}</td></tr>` }).join("") || `<tr><td>${t("nessuna")}</td><td></td><td></td></tr>`}</tbody></table></section>
     </div>
-    <section class="mani"><h3>Quanto pesa ogni carta nella mano iniziale</h3><p class="nota">Il campo medio delle mani con la carta, meno quello delle mani senza. Con poche mani è solo un’indicazione.</p><table><thead><tr><th>Carta</th><th class="n">Mani</th><th></th><th class="n">Differenza</th></tr></thead><tbody>${peso.map(x => `<tr>${cella(x.c)}<td class="n">${x.n}</td><td><div class="scarto"><i class="${x.d < 0 ? "meno" : ""}" style="width:${Math.abs(x.d) / grande * 50}%"></i></div></td><td class="n">${con(x.d)}</td></tr>`).join("")}</tbody></table></section>
-    <details class="mani" id="tuttemani"><summary>Tutte le mani, dalla peggiore</summary><div></div></details>`;
+    <section class="mani"><h3>${t("quanto_pesa")}</h3><p class="nota">${t("quanto_pesa_testo")}</p><table><thead><tr><th>${t("carta")}</th><th class="n">${t("mani")}</th><th></th><th class="n">${t("differenza")}</th></tr></thead><tbody>${peso.map(x => `<tr>${cella(x.c)}<td class="n">${x.n}</td><td><div class="scarto"><i class="${x.d < 0 ? "meno" : ""}" style="width:${Math.abs(x.d) / grande * 50}%"></i></div></td><td class="n">${con(x.d)}</td></tr>`).join("")}</tbody></table></section>
+    <details class="mani" id="tuttemani"><summary>${t("tutte_mani")}</summary><div></div></details>`;
   $("tuttemani").ontoggle = elencoMani;
 }
 function elencoMani() {
   if (!$("tuttemani").open) return;
   const voci = prova.mani.flatMap((m, j) => m.map(h => ({ h, j }))).sort((a, b) => fatto(a.h) - fatto(b.h) || resta(a.h) - resta(b.h)), due = prova.mani[1].length;
-  $("tuttemani").lastElementChild.innerHTML = `<table><thead><tr><th>Mano</th>${due ? "<th>Mazzo</th>" : ""}<th class="n">Costruisce</th><th class="n">Ne resta</th><th>La ferma</th><th class="n">Evocazioni</th><th></th></tr></thead><tbody>${voci.slice(0, quante).map(({ h, j }) => `<tr><td><div class="fila">${h.hand.map(c => img(c)).join("")}</div></td>${due ? `<td>${esc(prova.nomi[j])}</td>` : ""}<td class="n">${num(fatto(h))}</td><td class="n">${num(resta(h))}</td><td>${h.by ? esc(breve(h.by)) : "nessuno"}</td><td class="n">${h.summons}</td><td><button data-mano="${h.i}" data-j="${j}">Vedi la linea</button></td></tr>`).join("")}</tbody></table>${voci.length > quante ? `<p><button id="altremani">Mostra altre mani</button></p>` : ""}`;
+  $("tuttemani").lastElementChild.innerHTML = `<table><thead><tr><th>${t("mano")}</th>${due ? `<th>${t("mazzo")}</th>` : ""}<th class="n">${t("costruisce")}</th><th class="n">${t("ne_resta")}</th><th>${t("la_ferma")}</th><th class="n">${t("evocazioni")}</th><th></th></tr></thead><tbody>${voci.slice(0, quante).map(({ h, j }) => `<tr><td><div class="fila">${h.hand.map(c => img(c)).join("")}</div></td>${due ? `<td>${esc(nomeDi(j))}</td>` : ""}<td class="n">${num(fatto(h))}</td><td class="n">${num(resta(h))}</td><td>${h.by ? esc(breve(h.by)) : t("nessuna_ferma")}</td><td class="n">${h.summons}</td><td><button data-mano="${h.i}" data-j="${j}">${t("vedi_linea")}</button></td></tr>`).join("")}</tbody></table>${voci.length > quante ? `<p><button id="altremani">${t("altre_mani")}</button></p>` : ""}`;
   if ($("altremani")) $("altremani").onclick = () => { quante += 60; elencoMani() };
 }
 $("tabelle").onclick = e => { const b = e.target.closest("[data-mano]"); if (b) apriMano(prova.mani[+b.dataset.j].find(h => h.i === +b.dataset.mano), +b.dataset.j) };
@@ -197,7 +204,8 @@ function apriMano(h, j) {
 }
 document.addEventListener("mazzo", () => {
   sceltaConfronto(); disegnaScambi();
-  if (prova && prova.finita && !gira) { const suo = prova.mazzi.some(m => firma(m) === firma(stato.deck)); if (!suo) diSim("Il mazzo è cambiato dopo questa prova. Premi Simula per rifarla.") }
+  if (prova && prova.finita && !gira) { const suo = prova.mazzi.some(m => firma(m) === firma(stato.deck)); if (!suo) diSim(() => t("mazzo_cambiato")) }
 });
 document.addEventListener("vista", e => { if (e.detail === "statistiche" && prova) esito() });
+document.addEventListener("lingua", () => { suggerimento.innerHTML = ""; suggerimento.hidden = true; sceltaConfronto(); disegnaScambi(); if (prova && prova.mani[0].length) { const aperte = $("tuttemani") && $("tuttemani").open; esito(); if (aperte) $("tuttemani").open = true } });
 addEventListener("resize", () => prova && !$("statistiche").hidden && grafici());

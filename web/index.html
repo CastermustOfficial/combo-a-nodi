@@ -3,32 +3,33 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Combo a nodi</title>
+<title>Yu-Gi-Oh Simulacrum</title>
 <link rel="stylesheet" href="/stile.css">
 <script>try { const t = localStorage.getItem("tema"); if (t) document.documentElement.dataset.tema = t } catch (e) {}</script>
 </head>
 <body>
 <header id="testata">
-  <h1>Combo a nodi</h1>
-  <div class="scelta"><label for="decks">Mazzo</label><select id="decks"></select></div>
-  <nav aria-label="Viste">
-    <button data-vista="linee" aria-pressed="true">Linee</button>
-    <button data-vista="gioca" aria-pressed="false">Gioca</button>
-    <button data-vista="statistiche" aria-pressed="false">Statistiche</button>
+  <h1>Yu-Gi-Oh Simulacrum</h1>
+  <div class="scelta"><label for="decks" data-t="mazzo"></label><select id="decks"></select></div>
+  <nav data-t-aria="viste">
+    <button data-vista="linee" aria-pressed="true" data-t="linee"></button>
+    <button data-vista="gioca" aria-pressed="false" data-t="gioca"></button>
+    <button data-vista="statistiche" aria-pressed="false" data-t="statistiche"></button>
   </nav>
-  <button id="apriattese" class="lieve">Handtrap attese</button>
-  <button id="tema" class="lieve">Tema scuro</button>
+  <button id="apriattese" class="lieve" data-t="handtrap_attese"></button>
+  <button id="tema" class="lieve"></button>
+  <select id="lingua" class="lieve" data-t-aria="lingua"><option value="it" lang="it">Italiano</option><option value="en" lang="en">English</option></select>
 </header>
 
-<aside id="mazzo" aria-label="Il mazzo">
+<aside id="mazzo" data-t-aria="il_mazzo">
   <div class="azioni">
-    <button id="imp">Importa</button>
-    <button id="edit" aria-pressed="false">Modifica</button>
-    <button id="save">Salva</button>
+    <button id="imp" data-t="importa"></button>
+    <button id="edit" aria-pressed="false"></button>
+    <button id="save" data-t="salva"></button>
   </div>
   <div id="editbox" hidden>
-    <label>Nome del mazzo<input id="dname"></label>
-    <label>Aggiungi una carta<input id="q" placeholder="Cerca per nome"></label>
+    <label><span data-t="nome_mazzo"></span><input id="dname"></label>
+    <label><span data-t="aggiungi_carta"></span><input id="q" data-t-ph="cerca_nome"></label>
     <div id="found"></div>
   </div>
   <div id="deck"></div>
@@ -36,19 +37,19 @@
 
 <main id="linee">
   <div id="riga" hidden>
-    <div id="tabs" role="group" aria-label="Linee trovate"></div>
+    <div id="tabs" role="group" data-t-aria="linee_trovate"></div>
     <div id="zoom">
-      <button id="all" title="Le seconde strade dopo ogni interruzione">Tutte le strade</button>
-      <button id="fit">Adatta</button><button id="zo" aria-label="Riduci">−</button><button id="zi" aria-label="Ingrandisci">+</button>
+      <button id="all" data-t-title="strade_aiuto"></button>
+      <button id="fit" data-t="adatta"></button><button id="zo" data-t-aria="riduci">−</button><button id="zi" data-t-aria="ingrandisci">+</button>
     </div>
   </div>
   <div id="stage"><div id="world"><svg id="wires" aria-hidden="true"></svg><div id="nodes"></div></div></div>
-  <div id="empty"><strong>Che cosa fa questa mano?</strong><p>Clicca cinque carte del mazzo, oppure pescane cinque a caso. Poi premi Calcola.</p></div>
+  <div id="empty"><strong data-t="vuoto_titolo"></strong><p data-t="vuoto_testo"></p></div>
   <div id="pedana">
-    <div id="hand" aria-label="La tua mano"></div>
+    <div id="hand" data-t-aria="tua_mano"></div>
     <div class="comandi">
-      <div class="azioni"><button id="rnd">Pesca a caso</button><button id="clr" class="lieve">Svuota</button></div>
-      <div class="azioni"><select id="depth" aria-label="Precisione"><option value="rapida">Rapida</option><option value="normale" selected>Normale</option><option value="accurata">Accurata</option></select><button class="forte" id="go">Calcola</button><button id="stop" hidden>Annulla</button><button id="giocala">Gioca</button></div>
+      <div class="azioni"><button id="rnd" data-t="pesca_caso"></button><button id="clr" class="lieve" data-t="svuota"></button></div>
+      <div class="azioni"><select id="depth" data-t-aria="precisione"><option value="rapida" data-t="rapida"></option><option value="normale" selected data-t="normale"></option><option value="accurata" data-t="accurata"></option></select><button class="forte" id="go" data-t="calcola"></button><button id="stop" hidden data-t="annulla"></button><button id="giocala" data-t="gioca"></button></div>
       <p id="msg" role="status"></p>
     </div>
   </div>
@@ -56,22 +57,22 @@
 
 <main id="gioca" hidden></main>
 <main id="statistiche" hidden></main>
-<aside id="info" hidden aria-label="Dettagli della carta"></aside>
+<aside id="info" hidden data-t-aria="dettagli"></aside>
 
 <dialog id="dlg" aria-labelledby="dt">
-  <h2 id="dt">Importa un mazzo</h2>
-  <div id="drop"><strong>Trascina qui uno screenshot, un file .ydk o un elenco</strong><p>Oppure incollalo con Ctrl+V.</p><button id="pickfile">Scegli file</button><input type="file" id="file" accept=".ydk,.txt,image/*" multiple hidden></div>
-  <textarea id="txt" aria-label="Elenco delle carte" placeholder="Oppure scrivi l’elenco, una carta per riga: 3 Drago Bianco Occhi Blu"></textarea>
+  <h2 id="dt" data-t="importa_titolo"></h2>
+  <div id="drop"><strong data-t="trascina"></strong><p data-t="incolla"></p><button id="pickfile" data-t="scegli_file"></button><input type="file" id="file" accept=".ydk,.txt,image/*" multiple hidden></div>
+  <textarea id="txt" data-t-aria="elenco" data-t-ph="elenco_esempio"></textarea>
   <div id="pick" hidden></div>
   <div id="rev"></div>
-  <footer id="foot"><span id="miss" role="status"></span><button id="dclose">Annulla</button><button class="forte" id="doimp">Usa questo mazzo</button></footer>
+  <footer id="foot"><span id="miss" role="status"></span><button id="dclose" data-t="annulla"></button><button class="forte" id="doimp" data-t="usa_mazzo"></button></footer>
 </dialog>
 
 <dialog id="attese" aria-labelledby="at">
-  <h2 id="at">Handtrap attese</h2>
-  <p>Quanti avversari su 100 le giocano. Il programma sceglie la linea contando quanto perdi con ognuna e quanto è probabile che l’abbiano in mano. A 0 non viene provata.</p>
+  <h2 id="at" data-t="handtrap_attese"></h2>
+  <p data-t="attese_testo"></p>
   <div id="listaattese"></div>
-  <footer><button id="ripristina" class="lieve">Valori di partenza</button><button class="forte" id="fineattese">Fatto</button></footer>
+  <footer><button id="ripristina" class="lieve" data-t="partenza"></button><button class="forte" id="fineattese" data-t="fatto"></button></footer>
 </dialog>
 
 <script src="/riconosci.js"></script>

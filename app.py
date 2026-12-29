@@ -1,11 +1,11 @@
-"""Combo a nodi - avvio: python app.py  (si apre da solo nel browser)"""
+"""Yu-Gi-Oh Simulacrum - avvio: python app.py  (si apre da solo nel browser)"""
 import json, os, re, sys, threading, time, traceback, urllib.request, urllib.parse, webbrowser
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DECKS, IMG, WEB = (os.path.join(ROOT, *p) for p in (("decks",), ("data", "img"), ("web",)))
 PORT = 8377
-JS = ("principale", "comune", "mazzo", "grafo", "statistica", "gioca", "riconosci")
+JS = ("principale", "lingua", "comune", "mazzo", "grafo", "statistica", "gioca", "riconosci")
 STATIC = {"/": (os.path.join(WEB, "index.html"), "text/html; charset=utf-8"), "/stile.css": (os.path.join(WEB, "stile.css"), "text/css; charset=utf-8"),
           "/font/commissioner.woff2": (os.path.join(WEB, "font", "commissioner.woff2"), "font/woff2"),
           "/impronte.bin": (os.path.join(ROOT, "dati", "impronte.bin"), "application/octet-stream"),
@@ -19,17 +19,18 @@ def info(code):
     r = E.row(code)
     if not r: return None
     t = r[3]
-    return {"id": code, "name": r[10] or r[9], "en": r[9], "type": t, "level": r[4] & 0xff, "atk": r[7], "def": r[8],
-            "desc": r[11], "extra": bool(t & E.T_EXTRA), "kind": "mostro" if t & 1 else "magia" if t & 2 else "trappola",
+    return {"id": code, "it": r[10] or r[9], "en": r[9], "type": t, "level": r[4] & 0xff, "atk": r[7], "def": r[8],
+            "testo": [r[13] or r[11], r[11]], "extra": bool(t & E.T_EXTRA), "kind": "mostro" if t & 1 else "magia" if t & 2 else "trappola",
             "weight": S.default_weight(code)}
 
-def find(q, limit=40):
+def find(q, limit=40, lingua="it"):
+    """Le carte che contengono q nel nome, in italiano o in inglese. Prima il nome esatto, poi i più corti nella lingua di chi cerca."""
     q = q.strip()
     if not q: return []
     if q.isdigit() and E.row(int(q)): return [int(q)]
     like = "%" + re.sub(r"([%_\\])", r"\\\1", q) + "%"
     with E.DBLOCK:
-        rows = E._con.execute("select id from cards where main=1 and (name like ? escape '\\' or name_it like ? escape '\\') order by (coalesce(name_it=? collate nocase,0) or name=? collate nocase) desc, length(coalesce(name_it,name)), id limit ?", (like, like, q, q, limit)).fetchall()
+        rows = E._con.execute("select id from cards where main=1 and (name like ? escape '\\' or name_it like ? escape '\\') order by (coalesce(name_it=? collate nocase,0) or name=? collate nocase) desc, length(%s), id limit ?" % ("name" if lingua == "en" else "coalesce(name_it,name)"), (like, like, q, q, limit)).fetchall()
     return [r[0] for r in rows]
 
 def named(q):
@@ -69,8 +70,8 @@ def parse_deck(txt):
     return {"main": main, "extra": extra, "missing": missing}
 
 def deck_path(name):
-    name = re.sub(r"[^\w .\-]", "", name).strip(" .")[:60].strip(" .") or "Mazzo"
-    if re.fullmatch(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?", name): name = "Mazzo " + name   # nomi riservati di Windows
+    name = re.sub(r"[^\w .\-]", "", name).strip(" .")[:60].strip(" .") or "Deck"
+    if re.fullmatch(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?", name): name = "Deck " + name   # nomi riservati di Windows
     return name, os.path.join(DECKS, name + ".json")
 
 def deck_names():
@@ -85,7 +86,7 @@ def image(code):
     if not E.row(code): raise KeyError(code)
     os.makedirs(IMG, exist_ok=True); f = os.path.join(IMG, "%d.jpg" % code)
     if not os.path.exists(f):
-        rq = urllib.request.Request("https://images.ygoprodeck.com/images/cards_small/%d.jpg" % code, headers={"User-Agent": "Mozilla/5.0 (combo-a-nodi, uso personale)"})
+        rq = urllib.request.Request("https://images.ygoprodeck.com/images/cards_small/%d.jpg" % code, headers={"User-Agent": "Mozilla/5.0 (yu-gi-oh-simulacrum, uso personale)"})
         data = urllib.request.urlopen(rq, timeout=15).read()
         with open(f + ".%d" % threading.get_ident(), "wb") as h: h.write(data)
         os.replace(f + ".%d" % threading.get_ident(), f)
@@ -103,6 +104,10 @@ def learn(items):
     os.replace(LEARNED + ".nuovo", LEARNED)
 
 class Stop(Exception): pass
+PREVISTI = ("motore", "scelta", "poche_carte", "annullato", "perso")
+def guasto(x):
+    """Un errore come lo legge la pagina: il codice di uno di quelli previsti, oppure "altro" con il testo tecnico."""
+    return {"error": str(x)} if str(x) in PREVISTI else {"error": "altro", "detail": "%s: %s" % (type(x).__name__, x)}
 SOLVING = threading.Lock()
 def cards_in(x, out):
     """Tutti i codici di carta citati in un risultato, a qualunque profondità."""
@@ -110,7 +115,6 @@ def cards_in(x, out):
         out.update(e["hand"]); out.update(c for c, _ in e["field"] + e["st"]); out.update(e["gy"]); out.update(e["ban"])
         for s in e["steps"]:
             out.add(s["code"]); out.update(c for _, c in s["res"]); out.update(s["risks"]); out.update([s["hit"]] if "hit" in s else [])
-            s["label"] = E.effect_label(s["desc"]) if s["type"] == "act" else ""
         cards_in([b["alt"] for b in e.get("branches", ())], out)
     return out
 
@@ -123,9 +127,9 @@ def run(job, work):
         try:
             if job["stop"]: raise Stop()
             job["result"] = work(progress)
-        except Stop: job["error"] = "Calcolo annullato."
+        except Stop: job["error"] = "annullato"
         except Exception as x:
-            traceback.print_exc(); job["error"] = "Errore nel calcolo: %s" % x
+            traceback.print_exc(); job.update(guasto(x))
 
 def start(work):
     for j in JOBS.values(): j["stop"] = True      # il nuovo calcolo ferma il vecchio
@@ -164,7 +168,7 @@ def moves(b):
 
 def table(b):
     try: return gioca.ask_table(config(b), moves(b), bool(b.get("ask")), bool(b.get("auto", True)))
-    except RuntimeError as x: raise ValueError("Questa scelta non è possibile." if "motore" not in str(x) or "rifiutata" in str(x) else str(x))
+    except RuntimeError as x: raise ValueError("motore" if str(x) == "motore" else "scelta")
 
 def advice(b):
     cfg, path = config(b), moves(b)
@@ -182,7 +186,7 @@ def judge(b):
 def simulate(b):
     decks = [{"main": [int(c) for c in d["main"]], "extra": [int(c) for c in d["extra"]], "weights": d.get("weights", {})} for d in b["decks"][:2]]
     n = max(10, min(1000, int(b.get("n", 100))))
-    if any(len(d["main"]) < 5 for d in decks): raise ValueError("servono almeno 5 carte nel Main Deck")
+    if any(len(d["main"]) < 5 for d in decks): raise ValueError("poche_carte")
     def work(progress):
         r = S.simulate(decks, n, int(b.get("seed", 1)), progress, usage(b))
         codes = {c for h in r["hands"] for x in h for c in x["hand"] + x["field"] + [x["by"], x["at"]] if c}
@@ -210,7 +214,7 @@ class H(BaseHTTPRequestHandler):
                 try: return self.out(image(int(m[1])), "image/jpeg", cache=True)
                 except Exception: return self.out(b"", "image/jpeg", 404)
             if u.path == "/favicon.ico": self.send_response(204); return self.end_headers()
-            if u.path == "/api/cards": return self.out([info(c) for c in find(q.get("q", [""])[0])])
+            if u.path == "/api/cards": return self.out([info(c) for c in find(q.get("q", [""])[0], lingua=q.get("l", ["it"])[0])])
             if u.path == "/api/info": return self.out([info(int(c)) for c in q.get("ids", [""])[0].split(",") if c.isdigit() and E.row(int(c))])
             if u.path == "/api/decks": return self.out(deck_names())
             if u.path == "/api/usage": return self.out(S.USAGE)
@@ -218,8 +222,8 @@ class H(BaseHTTPRequestHandler):
                 return self.out(json.loads(read(deck_path(q["name"][0])[1])))
             if u.path == "/api/job":
                 j = JOBS.get(q.get("id", [""])[0])
-                return self.out({k: j.get(k) for k in ("progress", "result", "error")} if j else {"error": "Calcolo non trovato."})
-        except Exception as x: return self.out({"error": str(x)}, code=500)
+                return self.out({k: j.get(k) for k in ("progress", "result", "error", "detail")} if j else {"error": "perso"})
+        except Exception as x: return self.out(guasto(x), code=500)
         self.out({"error": "non trovato"}, code=404)
     def do_POST(self):
         if not self.ok_host(): return
@@ -240,15 +244,15 @@ class H(BaseHTTPRequestHandler):
             if self.path == "/api/table": return self.out(table(b))
             if self.path == "/api/advice": return self.out(advice(b))
             if self.path == "/api/judge": return self.out(judge(b))
-        except Exception as x: return self.out({"error": str(x)}, code=500)
+        except Exception as x: return self.out(guasto(x), code=500)
         self.out({"error": "non trovato"}, code=404)
 
 def main():
     url = "http://127.0.0.1:%d/" % PORT
     try: srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
     except OSError:
-        print("Il programma è già aperto:", url); webbrowser.open(url); return
-    print("Combo a nodi è pronto:", url, "\nLascia aperta questa finestra. Per chiudere: Ctrl+C.")
+        print("Il programma è già aperto / The program is already open:", url); webbrowser.open(url); return
+    print("Yu-Gi-Oh Simulacrum:", url, "\nLascia aperta questa finestra. Per chiudere: Ctrl+C.\nKeep this window open. To close: Ctrl+C.")
     if "--no-browser" not in sys.argv: threading.Timer(.6, webbrowser.open, (url,)).start()
     try: srv.serve_forever()
     except KeyboardInterrupt: pass

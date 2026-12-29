@@ -59,10 +59,18 @@ class Servizio(unittest.TestCase):
 
     def test_collegamenti_del_readme(self):
         """Ogni file citato nel README esiste, ed è anche nel pacchetto: lì il README si legge senza la repo."""
-        with open(os.path.join(RADICE, "README.md"), encoding="utf-8") as f: citati = {v for v in re.findall(r"\]\(([^)#]+)\)", f.read()) if "://" not in v}
-        self.assertIn("immagini/linea.webp", citati)
-        for v in citati:
-            with self.subTest(v): self.assertTrue(os.path.isfile(os.path.join(RADICE, v))); self.assertIn(v, impacchetta.FILE)
+        for nome, immagine in (("README.md", "immagini/linea.webp"), ("README.en.md", "immagini/linea.en.webp")):
+            with open(os.path.join(RADICE, nome), encoding="utf-8") as f: citati = {v for v in re.findall(r"\]\(([^)#]+)\)", f.read()) if "://" not in v}
+            self.assertIn(immagine, citati)
+            for v in citati:
+                with self.subTest(v): self.assertTrue(os.path.isfile(os.path.join(RADICE, v))); self.assertIn(v, impacchetta.FILE)
+
+    def test_readme_allineati(self):
+        """Le due lingue hanno la stessa struttura: stessi titoli per livello, stessi elenchi, stesse righe di tabella, stessi collegamenti."""
+        def forma(nome):
+            with open(os.path.join(RADICE, nome), encoding="utf-8") as f: righe = f.read().splitlines()
+            return [re.match(r"#+ |- |\d+\. |\||!\[|\*\*|", r)[0] for r in righe if r.strip()], sorted(re.findall(r"\]\((https?://[^)]+)\)", "\n".join(righe)))
+        self.assertEqual(forma("README.md"), forma("README.en.md"))
 
     def test_salva_e_rilegge(self):
         with mock.patch.object(app, "DECKS", os.path.join(self.tmp.name, "mazzi")):
@@ -73,6 +81,18 @@ class Servizio(unittest.TestCase):
         d = os.path.join(self.tmp.name, "ordine"); os.makedirs(d)
         for n in ("Zeta", "Esempio EROE", "Alfa"): open(os.path.join(d, n + ".json"), "w").close()
         with mock.patch.object(app, "DECKS", d): self.assertEqual(self.chiedi("/api/decks")[1], ["Alfa", "Zeta", "Esempio EROE"])
+
+    def test_ricerca_e_testi_nelle_due_lingue(self):
+        """Si cerca in entrambe le lingue, e ogni carta porta nome e testo in italiano e in inglese."""
+        for via in ("/api/cards?q=Rinforzi%20dell'Esercito", "/api/cards?l=en&q=Reinforcement%20of%20the%20Army"):
+            with self.subTest(via): x = self.chiedi(via)[1][0]; self.assertEqual((x["it"], x["en"]), ("Rinforzi dell'Esercito", "Reinforcement of the Army")); self.assertIn("mostro Guerriero", x["testo"][0]); self.assertIn("Warrior monster", x["testo"][1])
+
+    def test_errori_come_codici(self):
+        """La pagina sa tradurre ogni errore previsto, e uno imprevisto arriva con il testo tecnico."""
+        with open(os.path.join(RADICE, "web", "lingua.js"), encoding="utf-8") as f: testi = f.read()
+        for x in app.PREVISTI:
+            with self.subTest(x): self.assertIn("e_%s: [" % x, testi); self.assertEqual(app.guasto(ValueError(x)), {"error": x})
+        self.assertEqual(app.guasto(KeyError("boh")), {"error": "altro", "detail": "KeyError: 'boh'"}); self.assertEqual(self.chiedi("/api/job?id=0")[1], {"error": "perso"})
 
     def test_impara_una_illustrazione(self):
         with mock.patch.object(app, "LEARNED", os.path.join(self.tmp.name, "apprese.json")):
@@ -88,7 +108,7 @@ class Servizio(unittest.TestCase):
             if j["result"] or j["error"]: break
             time.sleep(.25)
         self.assertIsNone(j["error"]); campo = [x for x, _ in j["result"]["lines"][0]["field"]]
-        self.assertTrue(set(campo) & set(ESEMPIO["extra"])); self.assertEqual(j["result"]["cards"][str(c("Polymerization"))]["name"], "Polimerizzazione")
+        self.assertTrue(set(campo) & set(ESEMPIO["extra"])); self.assertEqual(j["result"]["cards"][str(c("Polymerization"))]["it"], "Polimerizzazione")
 
     def test_simulazione(self):
         i = self.chiedi("/api/simulate", {"decks": [ESEMPIO, {**ESEMPIO, "main": ESEMPIO["main"][1:]}], "n": 10})[1]["id"]
@@ -104,7 +124,7 @@ class Servizio(unittest.TestCase):
         E1 = c("E - Emergency Call"); b = {"hand": [E1, c("Elemental HERO Neos")], "main": ESEMPIO["main"], "extra": ESEMPIO["extra"], "path": [], "auto": True}
         t = self.chiedi("/api/table", b)[1]; self.assertEqual(sorted(t["io"]["hand"]), sorted(b["hand"])); i = next(i for i, o in enumerate(t["pending"]["opts"]) if o["t"] == "act" and o["code"] == E1)
         u = self.chiedi("/api/table", {**b, "path": [i]})[1]; self.assertEqual(u["pending"]["kind"], "pick"); self.assertEqual(self.chiedi("/api/table", b)[1], t)
-        codice, r = self.chiedi("/api/table", {**b, "path": [999]}); self.assertEqual((codice, r["error"]), (500, "Questa scelta non è possibile."))
+        codice, r = self.chiedi("/api/table", {**b, "path": [999]}); self.assertEqual((codice, r["error"]), (500, "scelta"))
         v = self.chiedi("/api/table", {**b, "path": [i, [0]]})[1]; w = self.chiedi("/api/table", {**b, "path": v["path"] + [len(v["pending"]["opts"]) - 1]})[1]; self.assertTrue(w["done"])
         for via, atteso in (("/api/judge", w["v"]), ("/api/advice", None)):
             j = self.chiedi(via, {**b, "path": w["path"] if atteso else v["path"], "depth": "rapida"})[1]["id"]
@@ -120,6 +140,6 @@ class Servizio(unittest.TestCase):
         self.assertEqual({int(k): v for k, v in self.chiedi("/api/usage")[1].items()}, app.S.USAGE); D = app.E.DROLL
         self.assertEqual(app.usage({}), app.S.USAGE); self.assertEqual(app.usage({"usage": {str(D): 0, "123": 1, str(app.E.ASH): 7}}), {**app.S.USAGE, D: 0, app.E.ASH: 1})
 
-    def test_simulazione_rifiuta_un_mazzo_troppo_piccolo(self): self.assertEqual(self.chiedi("/api/simulate", {"decks": [{"main": [1], "extra": []}]})[0], 500)
+    def test_simulazione_rifiuta_un_mazzo_troppo_piccolo(self): self.assertEqual(self.chiedi("/api/simulate", {"decks": [{"main": [1], "extra": []}]}), (500, {"error": "poche_carte"}))
 
 if __name__ == "__main__": unittest.main()

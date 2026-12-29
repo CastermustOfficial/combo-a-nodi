@@ -1,4 +1,6 @@
-# Combo a nodi
+# Yu-Gi-Oh Simulacrum
+
+Italiano · [English](README.en.md)
 
 Dai al programma un mazzo di Yu-Gi-Oh! e una mano: lui prova le giocate del primo turno con il motore di EDOPro e disegna la linea migliore come un fiume di carte.
 
@@ -9,11 +11,12 @@ Dai al programma un mazzo di Yu-Gi-Oh! e una mano: lui prova le giocate del prim
 - **Quinta evocazione**: la carta da cui l'avversario può usare Nibiru è segnata.
 - **Gioca**: provi tu la mano sul Terreno, con o senza handtrap avversarie, e confronti la tua linea con quella del programma.
 - **Statistiche**: quante mani fanno campo, quante sono brick, quante reggono un'interruzione, e se una versione del mazzo è migliore di un'altra.
+- **Italiano e inglese**: pagina, nomi e testi delle carte. La lingua si cambia in alto a destra.
 
 ## Avvio su Windows
 
 1. Installa [Python](https://www.python.org/downloads/) 3.8 o successivo, a 64 bit. Non servono altri pacchetti.
-2. Scarica `combo-a-nodi-windows.zip` dalla pagina Releases ed estrailo.
+2. Scarica `yu-gi-oh-simulacrum-windows.zip` dalla pagina Releases ed estrailo.
 3. Fai doppio clic su `Avvia.bat`. Il programma si apre nel browser: lascia aperta la finestra nera.
 
 Il programma risponde solo al tuo computer. Usa Internet soltanto per scaricare l'immagine di una carta la prima volta che appare.
@@ -63,6 +66,7 @@ Le carte di cui il riconoscimento non è sicuro appaiono in rosso: cliccale e sc
 - Le mosse sono legali secondo EDOPro, ma nei mazzi con combo lunghe la linea migliore in assoluto può sfuggire.
 - La simulazione usa la precisione rapida. Serve a confrontare mazzi, non a trovare la linea migliore di una mano.
 - Una pescata si giudica da poche mescolate: due linee con valori vicini possono scambiarsi di posto con altre pescate.
+- In italiano le etichette più insolite degli effetti dicono solo l'azione, per esempio "Distruggi…". Le carte mai uscite in italiano restano in inglese.
 - In "Gioca" il programma sceglie da solo la zona del Terreno in cui va una carta e, se un effetto lo chiede, il nome da dichiarare. L'avversario non può rispondere con Maxx "C".
 - Il riconoscimento funziona sugli screenshot. Le foto di carte vere non sono ancora supportate.
 
@@ -85,8 +89,10 @@ Le prove si lanciano con `python -m unittest discover -s prove -v`; i dettagli s
 | `engine.py` | Parla con il motore: gioca un turno ed espone ogni decisione |
 | `search.py` | Cerca le linee e le seconde strade, simula molte mani |
 | `gioca.py` | Porta avanti un duello scelta per scelta, per la modalità Gioca |
+| `etichette.py` | Traduce in italiano le etichette degli effetti |
 | `app.py` | Servizio locale, mazzi e importazione |
 | `web/index.html`, `web/stile.css` | La pagina e il suo aspetto, con tema chiaro e scuro |
+| `web/lingua.js` | Tutti i testi della pagina, in italiano e in inglese |
 | `web/grafo.js` | La linea come fiume di carte |
 | `web/gioca.js` | Il Terreno, la mano e le scelte di chi gioca |
 | `web/statistica.js` | Simulazione di molte mani e confronto |
@@ -103,7 +109,8 @@ Il codice è distribuito con licenza [AGPL-3.0](LICENSE), la stessa del motore c
 - Motore: [ygopro-core](https://github.com/edo9300/ygopro-core) di edo9300, AGPL-3.0.
 - Script delle carte: [CardScripts](https://github.com/ProjectIgnis/CardScripts) di Project Ignis, AGPL-3.0.
 - Archivio delle carte: [BabelCDB](https://github.com/ProjectIgnis/BabelCDB) di Project Ignis.
-- Nomi italiani e immagini: [YGOPRODeck](https://ygoprodeck.com/). Il programma scarica le immagini quando servono; nella repo le carte appaiono solo nei tre screenshot di questa pagina.
+- Testi italiani delle carte: [IgnisMulti](https://github.com/Team13fr/IgnisMulti) di Team13fr.
+- Nomi italiani e immagini: [YGOPRODeck](https://ygoprodeck.com/). Il programma scarica le immagini quando servono; nella repo le carte appaiono solo nei tre screenshot di questa pagina e in quelli della pagina inglese.
 - Carattere: [Commissioner](https://github.com/kosbarts/Commissioner) di Kostas Bartsokas, licenza SIL Open Font 1.1, in `web/font/`.
 
 Yu-Gi-Oh! e i testi delle carte appartengono ai rispettivi proprietari. Questo è un progetto di appassionati, senza legami con Konami.

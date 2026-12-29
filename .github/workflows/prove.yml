@@ -22,8 +22,8 @@ jobs:
       - run: python strumenti/impacchetta.py
       - uses: actions/upload-artifact@v7
         with:
-          name: combo-a-nodi-windows
-          path: costruzione/combo-a-nodi-windows.zip
+          name: yu-gi-oh-simulacrum-windows
+          path: costruzione/yu-gi-oh-simulacrum-windows.zip
           if-no-files-found: error
   windows:
     needs: linux
@@ -37,13 +37,13 @@ jobs:
           python-version: "3.13"
       - uses: actions/download-artifact@v8
         with:
-          name: combo-a-nodi-windows
+          name: yu-gi-oh-simulacrum-windows
           path: pacchetto
       - name: Prende motore e archivio dal pacchetto pronto
         shell: bash
         run: |
-          python -m zipfile -e pacchetto/combo-a-nodi-windows.zip pacchetto
-          cp -r pacchetto/combo-a-nodi/bin pacchetto/combo-a-nodi/data .
+          python -m zipfile -e pacchetto/yu-gi-oh-simulacrum-windows.zip pacchetto
+          cp -r "pacchetto/Yu-Gi-Oh Simulacrum/bin" "pacchetto/Yu-Gi-Oh Simulacrum/data" .
       - run: pip install -r strumenti/requisiti.txt
       - name: Prove
         run: python -m unittest discover -s prove -v
@@ -56,7 +56,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: combo-a-nodi-windows
-      - run: gh release create "$GITHUB_REF_NAME" combo-a-nodi-windows.zip --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+          name: yu-gi-oh-simulacrum-windows
+      - run: gh release create "$GITHUB_REF_NAME" yu-gi-oh-simulacrum-windows.zip --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

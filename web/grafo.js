@@ -1,26 +1,26 @@
 /* La linea come un fiume: il nastro è largo quanto vale il campo in quel momento, e ogni interruzione apre un ramo largo quanto resta. */
-import { $, MAXX, NIBIRU, bottoneCarta, breve, calcola, conta, di, esc, ferma, img, nome, num, stato } from "/comune.js";
+import { $, MAXX, NIBIRU, bottoneCarta, breve, calcola, conta, di, esc, ferma, img, intero, nome, num, spiega, stato } from "/comune.js";
+import { t } from "/lingua.js";
 
 const PASSO = 196, NODO = 186, ALTA = 181, LARGA = 116;      // distanza tra le carte, altezza della carta grande, larghezza massima del nastro
 let linea = 0, aperti = new Set, spostati = {}, vista = { x: 0, y: 0, z: 1 }, nastri = [], nodi = {};
 
-const VERBI = { hand: "Prendi", ss: "Evochi", gy: "Al Cimitero", ban: "Bandita", place: "Posizioni dal Deck", back: "Torna nel Deck", draw: "Peschi" };
-const MOLTE = { hand: "Prendi", ss: "Evochi", gy: "Mandi al Cimitero", ban: "Bandisci", place: "Posizioni dal Deck", back: "Rimetti nel Deck", draw: "Peschi" };
-const FASE = { 1: "In Draw Phase, ", 2: "In Standby Phase, ", 512: "In End Phase, " };
-export function verbo(s) { const v = azione(s), f = s.type === "act" && FASE[s.phase]; return f ? f + v[0].toLowerCase() + v.slice(1) : v }
+const VERBI = { hand: "prendi", ss: "evochi", gy: "al_cimitero", ban: "bandita", place: "posizioni_deck", back: "torna_deck", draw: "peschi" };
+const MOLTE = { ...VERBI, gy: "mandi", ban: "bandisci", back: "rimetti_deck" };
+export function verbo(s) { const v = azione(s); return s.type === "act" && [1, 2, 512].includes(s.phase) ? t("fase_" + s.phase) + v[0].toLowerCase() + v.slice(1) : v }
 function azione(s) {
-  if (s.type === "ns") return "Evochi Normalmente";
-  if (s.type === "ss") return "Evochi Specialmente";
-  if (s.res.some(r => r[0] === "spell")) return "Metti tra le Magie";
-  if (s.loc === 4) return s.phase === 512 ? "effetto" : "Effetto sul Terreno";
-  return { 2: "Attivi dalla mano", 16: "Attivi dal Cimitero", 32: "Attivi da bandita" }[s.loc] || "Attivi";
+  if (s.type === "ns") return t("evochi_norm");
+  if (s.type === "ss") return t("evochi_spec");
+  if (s.res.some(r => r[0] === "spell")) return t("metti_magie");
+  if (s.loc === 4) return t(s.phase === 512 ? "effetto" : "effetto_terreno");
+  return t([2, 16, 32].includes(s.loc) ? "attivi_" + s.loc : "attivi");
 }
 /* Che cosa ottiene una mossa. Le copie uguali stanno su una riga sola, e un mucchio di carte diventa una fila di miniature. */
 export function ottiene(s) {
-  const tipi = conta(s.res.filter(r => r[0] !== "spell").map(r => r[0])).map(([t]) => [t, conta(s.res.filter(r => r[0] === t).map(r => r[1]))]);
-  return tipi.map(([t, carte]) => carte.length > 2
-    ? `<div class="mucchio"><span>${MOLTE[t]} ${carte.reduce((n, c) => n + c[1], 0)} carte</span><div>${carte.map(([c]) => bottoneCarta(c)).join("")}</div></div>`
-    : carte.map(([c, n]) => `<div class="presa">${bottoneCarta(c)}<div><span>${VERBI[t]}</span> ${n > 1 ? n + " " : ""}${esc(nome(c))}</div></div>`).join("")).join("");
+  const tipi = conta(s.res.filter(r => r[0] !== "spell").map(r => r[0])).map(([k]) => [k, conta(s.res.filter(r => r[0] === k).map(r => r[1]))]);
+  return tipi.map(([k, carte]) => carte.length > 2
+    ? `<div class="mucchio"><span>${t(MOLTE[k])} ${t("n_carte", carte.reduce((n, c) => n + c[1], 0))}</span><div>${carte.map(([c]) => bottoneCarta(c)).join("")}</div></div>`
+    : carte.map(([c, n]) => `<div class="presa">${bottoneCarta(c)}<div><span>${t(VERBI[k])}</span> ${n > 1 ? n + " " : ""}${esc(nome(c))}</div></div>`).join("")).join("");
 }
 const media = l => l.chance ? l.chance.mean : l.v;
 const perdita = (L, b) => Math.round((L.v - b.v) * 10) / 10;
@@ -28,21 +28,21 @@ const chiave = b => b.at + "_" + b.card;
 
 function carta(s, i, L) {
   const quinta = L && s.sum >= 5 && !L.steps.slice(0, i).some(x => x.sum >= 5);
-  const sopra = s.sum ? (quinta ? `<em>${s.sum}ª evocazione: entra Nibiru</em>` : `${s.sum}ª evocazione`) : "";
-  const prese = ottiene(s), caso = L && L.chance && s.luck !== undefined && !L.steps.slice(0, i).some(x => x.luck !== undefined) ? `<p class="che caso"><span>Da qui conta il caso: questa è una pescata tipica</span></p>` : "";
+  const sopra = s.sum ? (quinta ? `<em>${t("entra_nibiru", s.sum)}</em>` : t("evocazione_n", s.sum)) : "";
+  const prese = ottiene(s), caso = L && L.chance && s.luck !== undefined && !L.steps.slice(0, i).some(x => x.luck !== undefined) ? `<p class="che caso"><span>${t("caso")}</span></p>` : "";
   const rischi = L ? L.branches.filter(b => b.at === s.n).map(b => {
     const p = perdita(L, b), regge = p <= .5, k = chiave(b);
-    return `<button data-b="${k}" class="${regge ? "regge" : "perde"}" aria-expanded="${aperti.has(k)}">${img(b.card)}<span>${esc(breve(b.card))}<b>${regge ? "regge" : "−" + num(p)}</b></span></button>`;
+    return `<button data-b="${k}" class="${regge ? "regge" : "perde"}" aria-expanded="${aperti.has(k)}">${img(b.card)}<span>${esc(breve(b.card))}<b>${regge ? t("regge") : "−" + num(p)}</b></span></button>`;
   }).join("") : "";
-  const maxx = L && s.risks[MAXX] !== undefined && !L.steps.slice(0, i).some(x => x.risks[MAXX] !== undefined) ? `<p class="che"><span>Da qui può usare Maxx "C"</span></p>` : "";
-  const risposta = L && s.hit ? `<p class="che"><strong class="colpita">${esc(breve(s.hit))} risponde</strong></p>` : "";
+  const maxx = L && s.risks[MAXX] !== undefined && !L.steps.slice(0, i).some(x => x.risks[MAXX] !== undefined) ? `<p class="che"><span>${t("maxx")}</span></p>` : "";
+  const risposta = L && s.hit ? `<p class="che"><strong class="colpita">${esc(t("risponde", breve(s.hit)))}</strong></p>` : "";
   return `<div class="sopra">${sopra}</div>${bottoneCarta(s.code, "grande")}<div class="che"><span>${verbo(s)}</span><strong>${esc(nome(s.code))}</strong></div>${risposta}${prese ? `<div class="prese">${prese}</div>` : ""}${caso}${rischi ? `<div class="rischi">${rischi}</div>` : ""}${maxx}`;
 }
 function fine(e, ramo) {
   const fila = (a, classe) => a.length ? `<div class="fila ${classe}">${a.map(([c, p]) => bottoneCarta(c, p & 5 ? "" : "coperta")).join("")}</div>` : "";
   const gruppo = (titolo, righe) => righe && `<div>${righe}<span>${titolo}</span></div>`;
-  return `<div class="quanto">${num(e.v)}</div><p>${ramo ? "è quello che ti resta, con" : e.chance ? "è il valore con questa pescata e" : "è il valore del campo finale, con"} ${e.lp} LP${e.chance ? `.<br><strong>In media vale ${num(e.chance.mean)}</strong>: su ${e.chance.n} pescate va da ${num(e.chance.min)} a ${num(e.chance.max)}` : ""}</p>${fila(e.field, "")}
-    <div class="gruppi">${gruppo("Magie e Trappole", fila(e.st, "magie"))}${gruppo("In mano", fila(e.hand.map(c => [c, 1]), "magie"))}${gruppo("Pronte al Cimitero", fila(e.alive.map(c => [c, 1]), "magie"))}</div>`;
+  return `<div class="quanto">${num(e.v)}</div><p>${t(ramo ? "resta_con" : e.chance ? "valore_pescata" : "valore_campo")} ${e.lp}\u00a0LP${e.chance ? `.<br>${t("media_vale", num(e.chance.mean), e.chance.n, num(e.chance.min), num(e.chance.max))}` : ""}</p>${fila(e.field, "")}
+    <div class="gruppi">${gruppo(t("magie_trappole"), fila(e.st, "magie"))}${gruppo(t("in_mano"), fila(e.hand.map(c => [c, 1]), "magie"))}${gruppo(t("pronte_cimitero"), fila(e.alive.map(c => [c, 1]), "magie"))}</div>`;
 }
 
 /* ---------- nastro ---------- */
@@ -73,9 +73,9 @@ function costruisci() {
   const L = stato.res.lines[linea], q = Math.max(1, ...stato.res.lines.map(l => Math.max(l.v, ...l.steps.map(s => s.v))));
   $("tabs").innerHTML = stato.res.lines.map((l, i) => {
     const v = [l.start, ...l.steps.map(s => s.v), l.v], p = v.map((x, k) => [k / (v.length - 1) * 56, 15, Math.max(2, x / q * 28)]);
-    return `<button data-l="${i}" aria-pressed="${i === linea}"><svg viewBox="0 0 56 30" aria-hidden="true"><path d="${area(p)}" fill="${i === linea ? "currentColor" : "var(--lapis)"}"/></svg><strong>${l.mia ? "La tua linea" + (l.mia > 1 ? " " + l.mia : "") : i ? "Linea " + (i + 1) : "Linea consigliata"}</strong><small>vale ${num(media(l))}${l.chance ? " in media" : ""}, con handtrap ${num(l.expected)}</small></button>`;
+    return `<button data-l="${i}" aria-pressed="${i === linea}"><svg viewBox="0 0 56 30" aria-hidden="true"><path d="${area(p)}" fill="${i === linea ? "currentColor" : "var(--lapis)"}"/></svg><strong>${l.mia ? t("tua_linea", l.mia) : i ? t("linea_n", i + 1) : t("linea_consigliata")}</strong><small>${t("vale", num(media(l)), !!l.chance, num(l.expected))}</small></button>`;
   }).join("");
-  $("all").hidden = !L.branches.length; $("all").textContent = aperti.size > 1 ? "Chiudi le strade" : "Tutte le strade";
+  $("all").hidden = !L.branches.length; $("all").textContent = t(aperti.size > 1 ? "chiudi_strade" : "tutte_strade");
   let h = ""; nodi = {}; nastri = [];
   const metti = (id, x, classe, html, larga, alta) => { h += `<div class="nodo ${classe}" id="${id}">${html}</div>`; nodi[id] = { x, cx: larga / 2, cy: 32 + alta / 2 } };
   L.steps.forEach((s, i) => metti("m" + i, i * PASSO, "", carta(s, i, L), NODO, ALTA));
@@ -88,7 +88,7 @@ function costruisci() {
   // le interruzioni più tarde stanno più in alto: così i fili delle altre scendono a sinistra senza attraversarle
   L.steps.slice().reverse().forEach(s => L.branches.filter(b => b.at === s.n && aperti.has(chiave(b))).forEach(b => {
     const k = "r" + chiave(b), resto = b.alt.steps.slice(b.at + 1), qui = b.alt.steps[b.at].v ?? b.alt.start, ids = [k + "n"];
-    metti(k + "n", b.at * PASSO, "ramo ferma", `<div class="sopra"></div>${bottoneCarta(b.card, "grande")}<div class="che"><strong>${esc(breve(b.card))}</strong><span>${b.card === NIBIRU ? "svuota il campo" : "ferma"} ${b.card === NIBIRU ? "" : esc(nome(s.code))}</span></div>`, NODO, 117);
+    metti(k + "n", b.at * PASSO, "ramo ferma", `<div class="sopra"></div>${bottoneCarta(b.card, "grande")}<div class="che"><strong>${esc(breve(b.card))}</strong><span>${b.card === NIBIRU ? t("svuota_campo") : esc(t("ferma", nome(s.code)))}</span></div>`, NODO, 117);
     resto.forEach((x, i) => { metti(k + i, (b.at + 1 + i) * PASSO, "ramo", carta(x, b.at + 1 + i, null), NODO, 143); ids.push(k + i) });
     metti(k + "f", (b.at + 1 + resto.length) * PASSO + 14, "fine ramo", fine(b.alt, true), 0, 0);
     nastri.push({ da: chiave(b), punti: [[k + "n", qui], ...resto.map((x, i) => [k + i, x.v]), [ids[ids.length - 1], b.v, PASSO - 92]] }); righe.push([...ids, k + "f"]);
@@ -139,13 +139,13 @@ export function aggiungi(e) {
   e.mia = stato.res.lines.filter(l => l.mia).length + 1; stato.res.lines.push(e); linea = stato.res.lines.length - 1; mostra(true);
 }
 export async function trova() {
-  $("go").disabled = true; $("stop").hidden = false; di("Avvio il motore…");
+  $("go").disabled = true; $("stop").hidden = false; di(() => t("avvio"));
   try {
     const { deck, hand } = stato, r = await calcola("/api/solve", { hand, main: deck.main, extra: deck.extra, weights: deck.weights, depth: $("depth").value, usage: stato.attese }, p =>
-      di(p.stage === "ordini" ? `Provo gli ordini di gioco: ${p.step} di ${p.steps}` : p.stage === "pescate" ? `Provo altre pescate: ${p.step} di ${p.steps}` : p.stage === "rischi" ? `Provo le interruzioni: ${p.step} di ${p.steps}` : p.stage ? `Passo ${p.step}, ${p.nodes.toLocaleString("it-IT")} sequenze provate` : "Avvio il motore…"));
+      di(() => ["ordini", "pescate", "rischi"].includes(p.stage) ? t("provo_" + p.stage, p.step, p.steps) : p.stage ? t("passo", p.step, intero(p.nodes)) : t("avvio")));
     if (!r) return;
-    r.per = firmaMano(); stato.res = r; linea = 0; di(r.lines.length ? `${r.nodes.toLocaleString("it-IT")} sequenze provate in ${num(r.secs)} secondi` : "Nessuna mossa trovata."); mostra(true); document.dispatchEvent(new Event("linee"));
-  } catch (e) { di(e.message) }
+    r.per = firmaMano(); stato.res = r; linea = 0; di(() => r.lines.length ? t("calcolato", intero(r.nodes), num(r.secs)) : t("nessuna_mossa")); mostra(true); document.dispatchEvent(new Event("linee"));
+  } catch (e) { di(() => spiega(e)) }
   $("go").disabled = !stato.hand.length; $("stop").hidden = true;
 }
 $("go").onclick = trova; $("stop").onclick = ferma;
@@ -169,3 +169,4 @@ $("tabs").onclick = e => { const b = e.target.closest("[data-l]"); if (b) { line
 $("all").onclick = () => { const L = stato.res.lines[linea], chiudi = aperti.size > 1; aperti = new Set(chiudi ? [] : L.branches.filter(b => perdita(L, b) > .5).map(chiave)); spostati = {}; costruisci(); adatta() };
 addEventListener("resize", () => stato.res && adatta());
 document.addEventListener("vista", () => stato.res && adatta());
+document.addEventListener("lingua", () => { if (stato.res && stato.res.lines.length) { spostati = {}; costruisci(); adatta() } });

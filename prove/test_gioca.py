@@ -61,7 +61,7 @@ class Gioca(unittest.TestCase):
     def test_finestre_di_risposta(self):
         """Una Magia Rapida si può attivare in Draw Phase solo chiedendo tutte le finestre."""
         cfg = configura(["Mask Change", "Future Silence"], {"main": [c("Dark Magician Girl the Magician's Apprentice")], "extra": [], "weights": {}})
-        self.assertEqual(T.table(cfg, [], False, False)["phase"], "Draw Phase"); self.assertEqual(T.table(cfg, [], False, True)["phase"], "Main Phase 1")
+        self.assertEqual(T.table(cfg, [], False, False)["phase"], 1); self.assertEqual(T.table(cfg, [], False, True)["phase"], 4)
 
     def test_droll_non_risponde_in_draw_phase(self):
         """La stessa ricerca con Future Silence: in Main Phase Droll può rispondere, in Draw Phase no."""
@@ -77,8 +77,13 @@ class Gioca(unittest.TestCase):
         self.assertEqual({x["code"] for x in r["io"]["s"]}, {c("Solemn Judgment"), c("Mask Change")}); self.assertEqual(r["io"]["hand"], [c("Elemental HERO Neos")])
 
     def test_dichiarare_tipo_e_attributo(self):
-        cfg = configura(["Abyssal Designator"]); r = T.table(cfg, [], False, True); r = T.table(cfg, r["path"] + [self.scegli(r, "act")], False, True); testi = lambda r: [o["text"] for o in r["pending"]["opts"]]
-        self.assertEqual(testi(r), ["TERRA", "ACQUA", "FUOCO", "VENTO", "LUCE", "OSCURITÀ", "DIVINO"]); r = T.table(cfg, r["path"] + [4], False, True); self.assertEqual({o["t"] for o in r["pending"]["opts"]}, {"race"}); self.assertLess({"Guerriero", "Drago", "Cyberso", "Illusione"}, set(testi(r)))
+        cfg = configura(["Abyssal Designator"]); r = T.table(cfg, [], False, True); r = T.table(cfg, r["path"] + [self.scegli(r, "act")], False, True); scelte = lambda r: [(o["t"], o["n"]) for o in r["pending"]["opts"]]
+        self.assertEqual(scelte(r), [("attr", n) for n in range(7)]); r = T.table(cfg, r["path"] + [4], False, True); self.assertEqual(scelte(r)[:22], [("race", n) for n in range(22)])
+
+    def test_etichette_nelle_due_lingue(self):
+        """Il Terreno arriva senza parole di una lingua sola: solo codici, e le etichette degli effetti in italiano e in inglese."""
+        r = T.table(configura(["Polymerization", "Elemental HERO Liquid Soldier", "Elemental HERO Neos", "Mask Change"]), [], False, True); testi = {o["code"]: o["text"] for o in r["pending"]["opts"] if o["t"] == "act"}
+        self.assertEqual(testi[c("Polymerization")], ["Evoca tramite Fusione", "Fusion Summon"]); self.assertEqual((r["phase"], r["pending"]["hint"]), (4, 0))
 
     def test_scelta_impossibile(self):
         for path in ([99], [[0, 1]]):

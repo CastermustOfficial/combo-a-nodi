@@ -106,3 +106,17 @@ Storico degli errori commessi. Non si cancella niente: si aggiunge in fondo.
 - **Come ce ne siamo accorti**: rileggendo il codice per descrivere la modalità Gioca.
 - **Correzione**: il bersaglio è la copia che si è appena attivata, riconosciuta dalla sua zona e non solo dal nome.
 - **Regola**: una carta in gioco si indica con la zona, mai solo con il codice. Prova: `test_ferma_la_copia_giusta`.
+
+## 16. Le mani che servono per vedere una differenza non comparivano mai
+
+- **Cosa è successo**: nel confronto tra due mazzi la frase "servirebbero circa 400 mani per confermarla" era attaccata al caso sbagliato, quello in cui tutte le mani finiscono allo stesso modo. Lì il numero non esiste, quindi la frase non poteva uscire.
+- **Come ce ne siamo accorti**: traducendo i testi in inglese, dove ogni frase va messa accanto al suo caso.
+- **Correzione**: la frase accompagna una differenza misurata che il margine d'errore copre ancora, se bastano al massimo 1000 mani.
+- **Regola**: un messaggio con una condizione ha una prova in cui compare e una in cui non compare. Prova: `test_mani_che_servono`.
+
+## 17. All'apertura la mano copriva il testo
+
+- **Cosa è successo**: prima del primo calcolo la zona della mano stava a metà pagina, sopra "Che cosa fa questa mano?". La riga delle linee è nascosta finché non c'è un risultato, e il resto saliva di un posto nella griglia. Nella vista Gioca il Terreno copriva di qualche punto il nastro in alto.
+- **Come ce ne siamo accorti**: guardando le schermate fatte per controllare l'inglese. Le schermate di prima erano tutte con una linea già calcolata.
+- **Correzione**: ogni parte ha la sua riga fissa, e l'altezza delle zone tiene conto di tutto lo spazio occupato dal resto.
+- **Regola**: si guarda anche la pagina vuota, che è la prima che si vede. Prova: `test_pagina_vuota_in_ordine`.

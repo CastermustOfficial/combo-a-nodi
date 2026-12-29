@@ -14,6 +14,8 @@
 - [x] Ordine delle mosse provato contro ogni handtrap, pesata per quanto è giocata (versione 0.3.0)
 - [x] Le carte che dal Cimitero fermano l'avversario valgono qualcosa anche lì (versione 0.4.0)
 - [x] Modalità Gioca: la mano giocata sul Terreno, con le handtrap avversarie decise da chi gioca (versione 0.4.0)
+- [x] Nuovo nome: Yu-Gi-Oh Simulacrum, prima "Combo a nodi" (versione 0.5.0)
+- [x] Italiano e inglese: pagina, nomi, testi delle carte, etichette degli effetti e README (versione 0.5.0)
 
 ## Da fare, in ordine
 

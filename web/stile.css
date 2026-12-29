@@ -49,6 +49,9 @@ button.nuda { padding: 0; border: 0; background: none; border-radius: 4px; displ
 #testata .scelta { display: flex; align-items: center; gap: 9px; color: var(--secondo) }
 #testata select { color: var(--inchiostro); font-weight: 600; max-width: 260px }
 #testata nav { display: flex; gap: 6px; margin-right: auto }
+#testata #lingua { background: none; border-color: transparent; color: var(--secondo); font-weight: 400; padding-inline: 6px; margin-left: -16px }
+#testata #lingua:hover { border-color: var(--linea); color: var(--inchiostro) }
+#lingua option { background: var(--foglio); color: var(--inchiostro) }
 
 /* mazzo */
 #mazzo { border-right: 1px solid var(--linea); display: flex; flex-direction: column; min-height: 0 }
@@ -73,6 +76,8 @@ button.nuda { padding: 0; border: 0; background: none; border-radius: 4px; displ
 
 /* linee */
 #linee { position: relative; overflow: hidden; display: grid; grid-template-rows: auto minmax(0, 1fr) auto }
+/* Ognuno al suo posto anche quando la riga delle linee è nascosta. */
+#riga { grid-row: 1 } #stage { grid-row: 2 } #pedana { grid-row: 3 }
 #riga { display: flex; gap: 8px 20px; padding: 14px 20px 0; flex-wrap: wrap; justify-content: space-between; align-items: center }
 #tabs { display: flex; gap: 8px; flex-wrap: wrap }
 #tabs button { display: grid; grid-template-columns: 56px auto; gap: 1px 10px; align-items: center; text-align: left; padding: 8px 12px 8px 10px; line-height: 1.25 }
@@ -181,7 +186,7 @@ dialog textarea { width: 100%; height: 118px; margin: 10px 0 0; display: block }
 body.tavolo { grid-template-columns: minmax(0, 1fr) }
 body.tavolo #testata { grid-column: 1 }
 body.tavolo #mazzo { display: none }
-#gioca { --h: min(clamp(92px, calc((100vh - 408px) / 3), 190px), calc((100vw - 400px) / 6.9)); --l: calc(var(--h) * .684); position: relative; overflow: hidden; display: grid; grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr) 284px }
+#gioca { --h: min(clamp(88px, calc((100vh - 446px) / 3), 190px), calc((100vw - 400px) / 6.9)); --l: calc(var(--h) * .684); position: relative; overflow: hidden; display: grid; grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr) 284px }
 #gara { display: flex; align-items: center; gap: 22px; padding: 12px 24px 4px }
 #nastrini { flex: 1; height: 48px; max-width: 760px }
 #punteggio { white-space: nowrap }
@@ -224,7 +229,7 @@ body.tavolo #mazzo { display: none }
 #mosse small { display: block; color: var(--secondo); font-size: 13px }
 #mosse em { display: block; font-style: normal; color: var(--corniola-testo); font-size: 14px }
 #mosse b { font-weight: 600; font-variant-numeric: tabular-nums }
-#comandigioco { grid-column: 2; grid-row: 3 / 5; border-left: 1px solid var(--linea); border-top: 1px solid var(--linea); padding: 14px; display: grid; gap: 9px; align-content: start }
+#comandigioco { grid-column: 2; grid-row: 3 / 5; border-left: 1px solid var(--linea); border-top: 1px solid var(--linea); padding: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; align-content: start }
 #comandigioco label { display: grid; gap: 2px; color: var(--secondo); font-size: 14px }
 #comandigioco select { color: var(--inchiostro) }
 #comandigioco .azioni button { padding-inline: 11px; flex: 1; white-space: nowrap }
@@ -242,7 +247,7 @@ body.tavolo #mazzo { display: none }
 #statistiche > * { max-width: 1080px }
 .prova { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end }
 .prova label { display: grid; gap: 3px; color: var(--secondo); font-size: 14px }
-.prova label > * { color: var(--inchiostro); font-size: 15px }
+.prova label > :not(span) { color: var(--inchiostro); font-size: 15px }
 .prova p { color: var(--secondo); align-self: center }
 #scambi { display: grid; gap: 8px; margin-top: 12px }
 .scambio { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; position: relative }

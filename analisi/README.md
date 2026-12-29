@@ -48,6 +48,15 @@ Con Necrovalle scoperta il Cimitero vale zero.
 3. **L'avversario.** Con "Decido io" la partita si ferma soltanto quando il motore gli offre una handtrap in risposta a una carta di chi gioca. Impermanenza ed Effect Veiler prendono di mira quella carta.
 4. **Il confronto è alla pari.** La linea giocata a mano passa dalle stesse funzioni che valutano e mettono alla prova quelle del programma.
 
+## Le due lingue
+
+1. **Un dizionario solo.** Tutti i testi della pagina stanno in `web/lingua.js`, con italiano e inglese uno accanto all'altro. Il servizio manda codici, non frasi: così la lingua si cambia all'istante, anche con una linea aperta o una partita in corso, senza rifare nessun conto. La prima volta vale la lingua del browser: italiano per chi ce l'ha, inglese per tutti gli altri.
+2. **I testi delle carte.** L'archivio di Project Ignis è solo in inglese. I testi italiani vengono da IgnisMulti e, dove mancano, da YGOPRODeck: li hanno 13.693 carte su 14.506. Le altre non sono ancora tradotte in nessuna delle due fonti, e restano in inglese. Il programma continua a stimare i valori dal testo inglese, quindi la lingua non cambia nessun risultato.
+3. **Gli archetipi.** I nomi tra virgolette compaiono nello stesso ordine nei testi delle due lingue. Confrontandoli carta per carta si ottengono 7.481 coppie, come "Blue-Eyes" e "Occhi Blu"; vale la traduzione usata nella maggioranza delle carte.
+4. **Le etichette degli effetti.** Sono quelle del menu "Attiva: …", e in italiano non le ha nessuna fonte. Sono scritte quasi sempre con le stesse formule, quindi `etichette.py` le traduce pezzo per pezzo. Quelle lunghe sono spesso una frase del testo della carta: allora si prende la frase corrispondente del testo italiano. Se una parte resta sconosciuta si dice solo l'azione, con i puntini.
+
+**Misura** del 29/12/2026. Gli script usano un'etichetta come scelta in 17.358 punti: il 73,7% è tradotto per intero, l'1,1% resta senza etichetta e nel resto si legge soltanto l'azione. In nessun caso l'etichetta è metà in italiano e metà in inglese.
+
 ## Le pescate
 
 Il motore non mescola il mazzo da solo: lo fa il programma prima di cominciare, con un seme fisso, così la stessa mano dà sempre lo stesso risultato.

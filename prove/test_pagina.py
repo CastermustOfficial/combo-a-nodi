@@ -37,11 +37,23 @@ class Pagina(unittest.TestCase):
         cls.br.close(); cls.pw.stop(); cls.srv.shutdown(); cls.srv.server_close(); [f.stop() for f in cls.finti]; cls.tmp.cleanup()
 
     def setUp(self):
-        self.p = self.br.new_page(viewport={"width": 1500, "height": 900}); self.errori = []; self.p.on("pageerror", lambda e: self.errori.append(str(e)))
+        self.p = self.br.new_page(viewport={"width": 1500, "height": 900}, locale="it-IT"); self.errori = []; self.p.on("pageerror", lambda e: self.errori.append(str(e)))
         self.p.goto("http://127.0.0.1:%d/" % self.srv.server_port); self.p.wait_for_selector("#deck .pezzo")
     def tearDown(self): self.p.close(); self.assertEqual(self.errori, [])
     def manda(self, dati, nome, tipo, come): self.p.evaluate(EVENTO, [base64.b64encode(dati).decode(), nome, tipo, come])
     def mazzo(self): return self.p.evaluate("[stato.deck.main,stato.deck.extra]")
+
+    def test_pagina_vuota_in_ordine(self):
+        """All'apertura la mano sta in fondo e l'invito a scegliere le carte sopra, senza coprirsi; nella vista Gioca niente esce dallo schermo."""
+        lati = lambda s: self.p.evaluate("s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.top, r.bottom, r.right] }", s)
+        a, b = lati("#empty p"), lati("#pedana"); self.assertLess(a[1], b[0]); self.assertAlmostEqual(b[1], 900, delta=1); self.assertGreater(b[0], 600)
+        for lingua in ("it", "en"):
+            with self.subTest(lingua):
+                self.p.select_option("#lingua", lingua); self.p.click("[data-vista=gioca]")
+                if self.p.is_visible("#pescagioca"): self.p.click("#pescagioca")
+                self.p.wait_for_selector("#manogioco button", timeout=60000); self.assertLessEqual(lati("#gara")[1], lati("#zone")[0]); self.assertLessEqual(lati("#zone")[1], lati("#domanda")[0])
+                self.assertEqual(self.p.evaluate("[...document.querySelectorAll('#comandigioco *')].filter(e => e.getBoundingClientRect().right > innerWidth).length"), 0)
+        self.p.evaluate("localStorage.clear()")
 
     def test_screenshot_in_tre_modi(self):
         for come in ("paste", "drop", "file"):
@@ -168,6 +180,32 @@ class Pagina(unittest.TestCase):
         t = self.p.locator("#tabs [aria-pressed='true']").inner_text(); self.assertIn("La tua linea", t); self.assertIn(v, t); self.assertEqual(self.p.inner_text("#mf .quanto"), v); self.assertIn("Droll risponde", self.p.inner_text("#m0"))
         self.p.evaluate("localStorage.clear()")
 
+    def test_lingue(self):
+        """Il cambio di lingua riscrive subito tutto quello che si vede, numeri e nomi delle carte compresi, e resta alla riapertura."""
+        self.linea("E - Emergency Call", "Elemental HERO Liquid Soldier", "Polymerization"); v = self.p.evaluate("stato.res.lines[0].v"); self.assertEqual(self.p.inner_text("#go"), "Calcola"); self.assertIn("sequenze provate", self.p.inner_text("#msg"))
+        self.p.select_option("#lingua", "en"); self.assertEqual((self.p.inner_text("#go"), self.p.inner_text("#mf .quanto"), self.p.get_attribute("html", "lang")), ("Solve", "%.1f" % v, "en"))
+        self.assertIn("sequences tried", self.p.inner_text("#msg")); self.assertIn("Recommended line", self.p.inner_text("#tabs")); self.assertIn("E - Emergency Call", self.p.inner_text("#m0")); self.assertEqual(self.p.get_attribute("#q", "placeholder"), "Search by name")
+        self.p.click("#deck button[data-c='%d']" % c("Polymerization"), button="right"); self.p.wait_for_selector("#info:not([hidden])"); self.assertIn("Fusion Summon 1 Fusion Monster", self.p.inner_text("#info"))
+        self.p.select_option("#lingua", "it"); self.p.wait_for_function("document.querySelector('#info h2').textContent === 'Polimerizzazione'"); self.assertIn("Mostro Fusione", self.p.inner_text("#info"))
+        self.p.select_option("#lingua", "en"); self.p.reload(); self.p.wait_for_selector("#deck .pezzo"); self.assertEqual(self.p.inner_text("#go"), "Solve"); self.p.evaluate("localStorage.clear()")
+
+    def test_lingua_del_browser(self):
+        """La prima volta vale la lingua del browser: italiano per chi ce l'ha, inglese per tutti gli altri."""
+        for codice, atteso in (("it-CH", "Calcola"), ("en-GB", "Solve"), ("fr-FR", "Solve")):
+            with self.subTest(codice): p = self.br.new_page(locale=codice); p.goto(self.p.url); p.wait_for_selector("#deck .pezzo"); self.assertEqual(p.inner_text("#go"), atteso); p.close()
+
+    def test_dizionario(self):
+        """Ogni voce esiste nelle due lingue, con gli stessi valori da inserire, e la pagina non ne usa di sconosciute."""
+        r = self.p.evaluate("""async () => { const { TESTI: T } = await import('/lingua.js'); return Object.entries(T).map(([k, v]) => [k, v.length, ...v.map(x => typeof x === 'function' ? 'f' + x.length : Array.isArray(x) ? 'l' + x.length : typeof x)]) }""")
+        for k, n, *tipi in r:
+            with self.subTest(k): self.assertEqual(n, 2); self.assertEqual(tipi[0], tipi[1])
+        note = {x[0] for x in r}; usate = set()
+        for f in os.listdir(os.path.join(RADICE, "web")):
+            if f.endswith((".js", ".html")):
+                with open(os.path.join(RADICE, "web", f), encoding="utf-8") as h: s = h.read()
+                usate |= set(re.findall(r'data-t(?:-\w+)?="(\w+)"', s)) | set(re.findall(r'\bt\("(\w+)"[,)]', s))
+        self.assertGreater(len(usate), 150); self.assertEqual(usate - note, set())
+
     def test_conti(self):
         """Wilson contro i valori noti, e il margine delle coppie contro il conto fatto a mano."""
         lo, hi = self.p.evaluate("conti.wilson(71, 100)"); self.assertAlmostEqual(lo, .6146, 3); self.assertAlmostEqual(hi, .7899, 3)
@@ -175,6 +213,12 @@ class Pagina(unittest.TestCase):
         r = self.p.evaluate("conti.coppie([1, 2, 3, 4], [2, 2, 5, 4], x => x)")      # differenze 1, 0, 2, 0
         self.assertAlmostEqual(r["m"], .75); self.assertAlmostEqual(r["margine"], 1.96 * (2.75 / 3) ** .5 / 2); self.assertFalse(r["vera"])
         self.assertTrue(self.p.evaluate("conti.coppie([1, 2, 3, 4], [2, 3, 4, 5], x => x).vera"))
+
+    def test_mani_che_servono(self):
+        """Una differenza che non si vede ancora ma è alla portata dice quante mani servono; una fuori portata no."""
+        f = lambda d, m: self.p.evaluate("async ([d, m]) => (await import('/statistica.js')).quantoVale(d, m)", [d, m])
+        self.assertIn("servirebbero circa 400 mani", f({"m": .3, "margine": .59, "vera": False, "servono": 387}, 100)); self.assertNotIn("servirebbero", f({"m": .01, "margine": .59, "vera": False, "servono": 9000}, 100))
+        self.assertEqual(f({"m": 0, "margine": 0, "vera": False, "servono": None}, 100), "Tutte le mani finiscono allo stesso modo.")
 
     def test_tema(self):
         fondo = lambda: self.p.evaluate("getComputedStyle(document.body).backgroundColor"); a = fondo(); self.p.click("#tema"); b = fondo(); self.assertNotEqual(a, b)

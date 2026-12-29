@@ -1,9 +1,10 @@
 """Driver del motore di EDOPro (ocgcore): gioca il primo turno ed espone ogni decisione."""
-import ctypes as C, sqlite3, os, struct, itertools, sys, threading, zipfile
+import ctypes as C, functools, sqlite3, os, struct, itertools, sys, threading, zipfile
+import etichette
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 _lib = os.path.join(ROOT, "bin", "ocgcore.dll" if sys.platform == "win32" else "libocgcore.so")
-if not os.path.exists(_lib): raise SystemExit("Manca il motore: scarica la versione pronta dalla pagina Releases, oppure lancia strumenti/costruisci.py.")
+if not os.path.exists(_lib): raise SystemExit("Manca il motore: scarica la versione pronta dalla pagina Releases, oppure lancia strumenti/costruisci.py.\nThe engine is missing: download the ready-made version from the Releases page, or run strumenti/costruisci.py.")
 lib = C.CDLL(_lib)
 
 DECK, HAND, MZONE, SZONE, GRAVE, REMOVED, EXTRA, OVERLAY = 1, 2, 4, 8, 0x10, 0x20, 0x40, 0x80
@@ -61,19 +62,25 @@ _con = sqlite3.connect(os.path.join(ROOT, "data", "cards.db"), check_same_thread
 DBLOCK, _row = threading.Lock(), {}
 def row(code):
     if code not in _row:
-        with DBLOCK: _row[code] = _con.execute("select id,alias,setcode,type,level,attribute,race,atk,def,name,name_it,desc,strs from cards where id=?", (code,)).fetchone()
+        with DBLOCK: _row[code] = _con.execute("select id,alias,setcode,type,level,attribute,race,atk,def,name,name_it,desc,strs,desc_it from cards where id=?", (code,)).fetchone()
     return _row[code]
-def name(code):
-    r = row(code); return (r[10] or r[9]) if r else str(code)
 def ctype(code):
     r = row(code); return r[3] if r else 0
 def text(code):
     r = row(code); return r[11] if r else ""
+@functools.lru_cache(None)
+def italian(name):
+    """Il nome italiano di una carta o di un archetipo citato tra virgolette. Se non c'è resta quello inglese."""
+    with DBLOCK:
+        r = _con.execute("select name_it from cards where name=? and name_it is not null order by main desc limit 1", (name,)).fetchone() or _con.execute("select it from citazioni where en=?", (name,)).fetchone()
+    return r[0] if r else name
+@functools.lru_cache(None)
 def effect_label(desc):
-    r = row(desc >> 20)
-    if not r or not r[12]: return ""
-    s = r[12].split("\x1f"); i = desc & 0xfffff
-    return s[i] if i < len(s) else ""
+    """L'etichetta di un effetto: [italiano, inglese]. Vuota se l'archivio non dice niente di utile."""
+    if desc < 1 << 20: return list(etichette.SISTEMA.get(desc, ("", "")))
+    r = row(desc >> 20); s = r[12].split("\x1f") if r and r[12] else []; i = desc & 0xfffff
+    if i >= len(s) or not etichette.utile(s[i]): return ["", ""]
+    en = etichette.pulita(s[i]); return [etichette.traduci(en, italian, r[11], r[13] or ""), en]
 
 _bufs = {}
 @DataReader

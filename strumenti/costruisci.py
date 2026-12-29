@@ -5,7 +5,7 @@ Uso:  python strumenti/costruisci.py            solo per questo sistema
 
 Servono git e il pacchetto ziglang (pip install ziglang), che fa da compilatore C++.
 """
-import argparse, glob, json, os, shutil, sqlite3, subprocess, sys, urllib.request, zipfile
+import argparse, glob, json, os, re, shutil, sqlite3, subprocess, sys, urllib.request, zipfile
 from concurrent.futures import ThreadPoolExecutor
 
 RADICE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -16,6 +16,8 @@ FONTI = {
     "script": ("https://github.com/ProjectIgnis/CardScripts.git", "f9c46a68b3ef03cf1c39bc5a6a8679e80ccacbf6"),
     "archivio": ("https://github.com/ProjectIgnis/BabelCDB.git", "7511a6c94794fb69d437744ee98af42a852ce138"),
 }
+# Testi italiani: indirizzo, con la versione fissata, e file da leggere. A parità di carta vale l'ultimo.
+ITALIANO = ("https://raw.githubusercontent.com/Team13fr/IgnisMulti/d4388224709539c7af20bd498cfe7054c0296cd2/Italiano/", ("release-blzd.cdb", "cards.cdb"))
 LUA = ("lapi lauxlib lbaselib lcode lctype ldebug ldo ldump lfunc lgc liolib llex lmathlib lmem lobject lopcodes "
        "lparser lstate lstring lstrlib ltable ltablib ltm lundump lvm lzio").split()
 BERSAGLI = {"linux": ("x86_64-linux-gnu.2.28", "libocgcore.so"), "win32": ("x86_64-windows-gnu", "ocgcore.dll")}
@@ -151,23 +153,49 @@ def script(ogg):
         for n in sorted(visti): z.write(os.path.join(dest, n), n)
     print("precompilati", len(visti), "script", flush=True)
 
-def nomi_italiani():
-    f = os.path.join(LAVORO, "nomi_it.json")
+def prendi(url, f):
+    """Scarica un file una volta sola."""
     if not os.path.exists(f):
-        rq = urllib.request.Request("https://db.ygoprodeck.com/api/v7/cardinfo.php?language=it", headers={"User-Agent": "Mozilla/5.0 (combo-a-nodi)"})
-        with urllib.request.urlopen(rq, timeout=120) as r: carte = json.load(r)["data"]
-        with open(f, "w", encoding="utf-8") as h: json.dump({c["id"]: c["name"] for c in carte}, h, ensure_ascii=False)
-    with open(f, encoding="utf-8") as h: return {int(k): v for k, v in json.load(h).items()}
+        rq = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (yu-gi-oh-simulacrum)"})
+        with urllib.request.urlopen(rq, timeout=180) as r, open(f + ".nuovo", "wb") as h: shutil.copyfileobj(r, h)
+        os.replace(f + ".nuovo", f)
+    return f
+
+def testi_italiani():
+    """Nome e testo italiano di ogni carta: (nomi, testi). I nomi vengono prima da YGOPRODeck, i testi prima da IgnisMulti, che ha anche gli effetti Pendulum."""
+    nomi, testi = {}, {}
+    for n in ITALIANO[1]:
+        c = sqlite3.connect(prendi(ITALIANO[0] + n, os.path.join(LAVORO, "it-" + n)))
+        for i, nome, testo in c.execute("select id,name,desc from texts"): nomi[i] = nome; testi[i] = testo
+        c.close()
+    with open(prendi("https://db.ygoprodeck.com/api/v7/cardinfo.php?language=it", os.path.join(LAVORO, "ygoprodeck_it.json")), encoding="utf-8") as h:
+        for c in json.load(h)["data"]: nomi[c["id"]] = c["name"]; testi.setdefault(c["id"], c["desc"])
+    return nomi, testi
+
+def italiano(testi, codici, inglese):
+    """La prima versione davvero tradotta: le illustrazioni alternative spesso hanno solo quella inglese, e allora vale la carta originale."""
+    puliti = [re.sub(r"\n-{5,}\n", "\n\n", (testi.get(c) or "").replace("\r", "")).replace("[ Mostro Pendulum con Effetto ]\n ", "[ Effetto Pendulum ]\n").replace("[ Mostro con Effetto ]\n ", "[ Effetto del mostro ]\n").strip() for c in codici]
+    return next((t for t in puliti if t and t != inglese.replace("\r", "").strip()), None)
+
+def citazioni(o):
+    """I nomi tra virgolette (archetipi, carte citate) nelle due lingue: nei testi della stessa carta compaiono nello stesso ordine."""
+    voti = {}
+    for en, it in o.execute("select desc,desc_it from cards where desc_it is not null"):
+        a, b = (re.findall(r'"([^"]+)"', t) for t in (en, it))
+        if len(a) == len(b):
+            for x, y in zip(a, b): v = voti.setdefault(x, {}); v[y] = v.get(y, 0) + 1
+    scelte = {x: max(v.items(), key=lambda k: (k[1], k[0])) for x, v in voti.items()}
+    return {x: y for x, (y, n) in scelte.items() if n * 2 > sum(voti[x].values())}
 
 def archivio():
     """Riunisce i database di Project Ignis in data/cards.db. main=1 indica le carte che si possono scegliere."""
-    try: it = nomi_italiani()
-    except Exception as x: print("ATTENZIONE: nomi italiani non scaricati (%s): restano quelli inglesi" % x, file=sys.stderr); it = {}
+    try: it, testi = testi_italiani()
+    except Exception as x: print("ATTENZIONE: testi italiani non scaricati (%s): restano quelli inglesi" % x, file=sys.stderr); it, testi = {}, {}
     os.makedirs(os.path.join(RADICE, "data"), exist_ok=True)
     out = os.path.join(RADICE, "data", "cards.db"); tmp = out + ".nuovo"
     if os.path.exists(tmp): os.remove(tmp)
     o = sqlite3.connect(tmp); visti = set()
-    o.execute("create table cards(id integer primary key,alias,setcode,type,level,attribute,race,atk,def,name,name_it,desc,strs,main)")
+    o.execute("create table cards(id integer primary key,alias,setcode,type,level,attribute,race,atk,def,name,name_it,desc,strs,main,desc_it)")
     file = [p for p in glob.glob(os.path.join(LAVORO, "archivio", "*.cdb")) if not any(x in os.path.basename(p) for x in ("rush", "skill", "goat", "unofficial"))]
     colonne = ",".join("t.str%d" % i for i in range(1, 17))
     for p in sorted(file, key=lambda p: (os.path.basename(p) != "cards.cdb", os.path.basename(p))):
@@ -175,17 +203,18 @@ def archivio():
         for r in c.execute("select d.id,d.alias,d.setcode,d.type,d.level,d.attribute,d.race,d.atk,d.def,t.name,t.desc," + colonne + " from datas d join texts t on d.id=t.id order by d.id"):
             scelta = r[1] == 0 and r[0] < 300000000 and not r[3] & 0x4000 and r[9] not in visti   # 0x4000: segnalini
             if scelta: visti.add(r[9])
-            o.execute("insert or ignore into cards values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (*r[:10], NOMI.get(r[9]) or it.get(r[0]) or it.get(r[1]),
-                      r[10].replace("\r", ""), "\x1f".join(x or "" for x in r[11:]).rstrip("\x1f"), int(scelta)))
+            o.execute("insert or ignore into cards values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (*r[:10], NOMI.get(r[9]) or italiano(it, r[:2], r[9]),
+                      r[10].replace("\r", ""), "\x1f".join(x or "" for x in r[11:]).rstrip("\x1f"), int(scelta), italiano(testi, r[:2], r[10])))
         c.close()
     # Carte con un nome proprio ma trattate come un'altra, per esempio "Fallen of the White Dragon".
     for i, nome, alias in o.execute("select id,name,alias from cards where alias>0 and main=0 and id<300000000 and not type&0x4000").fetchall():
         b = o.execute("select name from cards where id=?", (alias,)).fetchone()
         if b and b[0] != nome and nome not in visti and "(" not in nome and abs(i - alias) >= 20:
             visti.add(nome); o.execute("update cards set main=1 where id=?", (i,))
+    o.execute("create table citazioni(en text primary key,it) without rowid"); o.executemany("insert into citazioni values(?,?)", sorted(citazioni(o).items()))
     o.execute("create index per_nome on cards(name)"); o.execute("create index per_nome_it on cards(name_it)")
-    o.commit(); o.execute("vacuum"); n = o.execute("select count(*) from cards").fetchone()[0]; o.close(); os.replace(tmp, out)
-    print("archivio:", n, "carte", flush=True)
+    o.commit(); o.execute("vacuum"); n, tradotte = o.execute("select count(*),count(desc_it) from cards").fetchone(); o.close(); os.replace(tmp, out)
+    print("archivio:", n, "carte,", tradotte, "con il testo italiano", flush=True)
 
 def main():
     a = argparse.ArgumentParser(description="Costruisce motore, script e archivio carte."); a.add_argument("--tutto", action="store_true", help="compila anche per l'altro sistema")

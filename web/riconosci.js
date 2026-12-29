@@ -9,7 +9,7 @@ const PROPORZIONE = 86 / 124;
 /* Archivio: "IMP1", numero, larghezza, altezza, identificativi, impronte a 8 bit con segno. */
 function leggiArchivio(buf) {
   const v = new DataView(buf);
-  if (String.fromCharCode(v.getUint8(0), v.getUint8(1), v.getUint8(2), v.getUint8(3)) !== "IMP1") throw Error("Archivio delle impronte non valido");
+  if (String.fromCharCode(v.getUint8(0), v.getUint8(1), v.getUint8(2), v.getUint8(3)) !== "IMP1") throw Object.assign(Error("Archivio delle impronte non valido"), { codice: "impronte" });
   const n = v.getUint32(4, true), w = v.getUint16(8, true), h = v.getUint16(10, true), d = w * h * 3;
   const ids = new Uint32Array(buf.slice(12, 12 + n * 4)), dati = new Int8Array(buf, 12 + n * 4, n * d), norme = new Float32Array(n);
   for (let i = 0; i < n; i++) { let s = 0; for (let k = i * d; k < (i + 1) * d; k++) s += dati[k] * dati[k]; norme[i] = Math.sqrt(s) || 1; }

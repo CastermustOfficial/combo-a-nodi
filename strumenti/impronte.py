@@ -23,7 +23,7 @@ def scarica(ids):
             with blocco: t = max(prossima[0], time.time()); prossima[0] = t + 1 / AL_SECONDO
             time.sleep(max(0, t - time.time())); f = os.path.join(IMMAGINI, "%d.jpg" % i)
             try:
-                rq = urllib.request.Request("https://images.ygoprodeck.com/images/cards_small/%d.jpg" % i, headers={"User-Agent": "Mozilla/5.0 (combo-a-nodi)"})
+                rq = urllib.request.Request("https://images.ygoprodeck.com/images/cards_small/%d.jpg" % i, headers={"User-Agent": "Mozilla/5.0 (yu-gi-oh-simulacrum)"})
                 with urllib.request.urlopen(rq, timeout=30) as r: b = r.read()
                 with open(f + ".parte", "wb") as h: h.write(b)
                 os.replace(f + ".parte", f)

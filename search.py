@@ -443,7 +443,7 @@ def guarded(f):
         try: return f(*a, **k)
         except BrokenProcessPool:
             _pool = None
-            raise RuntimeError("il motore si è fermato su una carta. Riprova o cambia una carta.")
+            raise RuntimeError("motore")
     return run
 
 @guarded
