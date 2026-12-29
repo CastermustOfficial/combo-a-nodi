@@ -1,6 +1,5 @@
 """Importazione dei mazzi, nomi dei file e servizio locale."""
-import http.client, json, os, re, sys, tempfile, threading, time, unittest
-from http.server import ThreadingHTTPServer
+import http.client, json, os, re, socket, struct, sys, tempfile, threading, time, unittest
 from unittest import mock
 from comune import ESEMPIO, RADICE, c
 import app
@@ -33,7 +32,7 @@ class NomiDeiFile(unittest.TestCase):
 class Servizio(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), app.H); threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.srv = app.Servizio(("127.0.0.1", 0), app.H); threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
         cls.tmp = tempfile.TemporaryDirectory()
     @classmethod
     def tearDownClass(cls): cls.srv.shutdown(); cls.srv.server_close(); cls.tmp.cleanup()
@@ -43,6 +42,21 @@ class Servizio(unittest.TestCase):
         if corpo is not None: t["Content-Type"] = tipo
         k.request("GET" if corpo is None else "POST", via, None if corpo is None else json.dumps(corpo), t); r = k.getresponse(); d = r.read(); k.close()
         return r.status, json.loads(d) if "json" in r.getheader("Content-Type", "") else d
+
+    def test_molte_connessioni_insieme(self):
+        """La pagina chiede molti file nello stesso momento: anche se il servizio tarda ad accettarli, nessuno viene rifiutato."""
+        s = app.Servizio(("127.0.0.1", 0), app.H); aperte = []
+        try:
+            for _ in range(40): k = socket.socket(); aperte.append(k); k.settimeout(5); k.connect(("127.0.0.1", s.server_port))
+        finally: [k.close() for k in aperte]; s.server_close()
+
+    def test_chi_chiude_prima_non_e_un_guasto(self):
+        """Chiudere la pagina a metà di una risposta non riempie la finestra nera di errori."""
+        with mock.patch.object(app.Servizio, "handle_error") as guasto:
+            for _ in range(5):
+                k = socket.create_connection(("127.0.0.1", self.srv.server_port)); k.sendall(b"GET /impronte.bin HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n")
+                k.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("hh" if sys.platform == "win32" else "ii", 1, 0)); k.close()      # chiusura brusca, come quella del browser
+            time.sleep(1); self.assertEqual(self.chiedi("/api/usage")[0], 200); self.assertEqual(guasto.call_count, 0)
 
     def test_solo_questo_computer(self): self.assertEqual(self.chiedi("/api/decks", host="esempio.it")[0], 403)
     def test_rifiuta_moduli_di_altri_siti(self): self.assertEqual(self.chiedi("/api/save", {}, tipo="text/plain")[0], 415)

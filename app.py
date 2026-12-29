@@ -194,7 +194,14 @@ def simulate(b):
         return r
     return start(work)
 
+class Servizio(ThreadingHTTPServer):
+    """Di suo tiene in attesa solo 5 connessioni, e Windows rifiuta le altre: se tocca a un pezzo della pagina, la pagina resta vuota."""
+    request_queue_size = 128
+
 class H(BaseHTTPRequestHandler):
+    def handle(self):
+        try: super().handle()
+        except ConnectionError: pass      # il browser ha chiuso prima della risposta, per esempio cambiando pagina: non è un guasto
     def log_message(self, *a): pass
     def out(self, data, ctype="application/json; charset=utf-8", code=200, cache=False):
         if not isinstance(data, bytes): data = json.dumps(data, ensure_ascii=False).encode()
@@ -249,7 +256,7 @@ class H(BaseHTTPRequestHandler):
 
 def main():
     url = "http://127.0.0.1:%d/" % PORT
-    try: srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
+    try: srv = Servizio(("127.0.0.1", PORT), H)
     except OSError:
         print("Il programma è già aperto / The program is already open:", url); webbrowser.open(url); return
     print("Yu-Gi-Oh Simulacrum:", url, "\nLascia aperta questa finestra. Per chiudere: Ctrl+C.\nKeep this window open. To close: Ctrl+C.")

@@ -2,7 +2,6 @@
 simulare molte mani, confrontare due versioni del mazzo.
 Servono playwright e Chrome. In locale, se mancano, la prova viene saltata; nella CI è obbligatoria."""
 import base64, os, re, shutil, tempfile, threading, unittest
-from http.server import ThreadingHTTPServer
 from unittest import mock
 from comune import ESEMPIO, RADICE, c, finto_mazzo, impronte, png
 import app
@@ -29,7 +28,7 @@ class Pagina(unittest.TestCase):
         shutil.copy(os.path.join(RADICE, "decks", "Esempio EROE.json"), mazzi)
         cls.finti = [mock.patch.object(app, "DECKS", mazzi), mock.patch.object(app, "LEARNED", os.path.join(cls.tmp.name, "apprese.json")), mock.patch.object(app, "image", lambda code: b"")]
         for f in cls.finti: f.start()
-        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), app.H); threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.srv = app.Servizio(("127.0.0.1", 0), app.H); threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
         ids = impronte()[0]; cls.codici = ESEMPIO["main"][:12] + ESEMPIO["extra"][:3]; cls.indici = [ids.index(x) for x in cls.codici]
         cls.immagine = png(*finto_mazzo(cls.indici))
     @classmethod

@@ -16,6 +16,7 @@
 - [x] Modalità Gioca: la mano giocata sul Terreno, con le handtrap avversarie decise da chi gioca (versione 0.4.0)
 - [x] Nuovo nome: Yu-Gi-Oh Simulacrum, prima "Combo a nodi" (versione 0.5.0)
 - [x] Italiano e inglese: pagina, nomi, testi delle carte, etichette degli effetti e README (versione 0.5.0)
+- [x] La pagina parte sempre, anche su Windows con il processore occupato (versione 0.5.1)
 
 ## Da fare, in ordine
 

@@ -120,3 +120,10 @@ Storico degli errori commessi. Non si cancella niente: si aggiunge in fondo.
 - **Come ce ne siamo accorti**: guardando le schermate fatte per controllare l'inglese. Le schermate di prima erano tutte con una linea già calcolata.
 - **Correzione**: ogni parte ha la sua riga fissa, e l'altezza delle zone tiene conto di tutto lo spazio occupato dal resto.
 - **Regola**: si guarda anche la pagina vuota, che è la prima che si vede. Prova: `test_pagina_vuota_in_ordine`.
+
+## 18. Ogni tanto la pagina restava vuota
+
+- **Cosa è successo**: su Windows la CI è fallita una volta sola, su codice che poco prima era passato. In una prova la pagina non era mai comparsa. Il servizio locale teneva in attesa solo 5 connessioni, il valore di partenza di Python, e Windows rifiuta quelle in più. La pagina chiede molti file insieme: se viene rifiutato uno dei suoi moduli, non parte.
+- **Come ce ne siamo accorti**: la Release 0.5.0 non è stata pubblicata. Sul PC dell'autore, con il servizio fermo e 20 connessioni insieme, ne venivano rifiutate 15; con il processore occupato, 6 pagine su 20 non partivano. Con 128 posti nessuna connessione è stata rifiutata e tutte le pagine sono partite.
+- **Correzione**: 128 connessioni in attesa. In più, se il browser chiude prima di aver ricevuto la risposta, il servizio non riempie più la finestra nera di errori.
+- **Regola**: una prova che fallisce solo qualche volta non si rilancia e basta: prima si cerca il perché. Prove: `test_molte_connessioni_insieme` e `test_chi_chiude_prima_non_e_un_guasto`.
